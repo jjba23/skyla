@@ -1,0 +1,73 @@
+// mural -- a wallpaper engine for GTK4 Wayland desktops
+//
+// SPDX-License-Identifier: MIT
+// Copyright © Josep Bigorra <jjbigorra@gmail.com>
+
+//! A standalone wallpaper engine.
+//!
+//! Mural owns the background surfaces, the collection, the rotation clock and
+//! the decoder.  Its settings arrive on the command line; a host changes a
+//! setting by starting it with different arguments.  It has no compile-time
+//! dependency on WheLK or any other shell.
+
+use std::path::PathBuf;
+
+use gtk::prelude::*;
+use gtk4 as gtk;
+
+pub mod collection;
+pub mod rotation;
+pub mod surface;
+pub mod wallpaper;
+pub mod wallpaper_view;
+
+use wallpaper::{Animation, Fit};
+
+/// One wallpaper configuration, already normalized to the values the engine
+/// accepts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Settings {
+    pub enabled: bool,
+    pub paths: Vec<PathBuf>,
+    pub interval_seconds: u32,
+    pub shuffle: bool,
+    pub animation: Animation,
+    pub animation_ms: u32,
+    pub fit: Fit,
+    pub ken_burns: bool,
+    pub video: bool,
+    pub mute_video: bool,
+    pub current: Option<PathBuf>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            paths: Vec::new(),
+            interval_seconds: 900,
+            shuffle: true,
+            animation: Animation::Crossfade,
+            animation_ms: 1200,
+            fit: Fit::Cover,
+            ken_burns: false,
+            video: true,
+            mute_video: true,
+            current: None,
+        }
+    }
+}
+
+/// Whether this display can carry a layer-shell background.
+pub fn layer_shell_available() -> bool {
+    let Some(display) = gtk::gdk::Display::default() else {
+        return false;
+    };
+
+    display.backend().is_wayland() && gtk4_layer_shell::is_supported()
+}
+
+/// Remove a GLib source by id.  A source that already fired is a no-op.
+pub(crate) fn remove_source(source: gtk::glib::SourceId) {
+    source.remove();
+}

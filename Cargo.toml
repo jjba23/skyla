@@ -1,0 +1,25 @@
+[package]
+name = "mural"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+description = "A standalone wallpaper engine for GTK4 Wayland desktops"
+publish = false
+
+[lib]
+name = "mural"
+path = "src/lib.rs"
+
+[[bin]]
+name = "mural"
+path = "src/main.rs"
+
+[dependencies]
+gtk4 = { version = "0.11.5", features = ["v4_18"] }
+gdk-pixbuf = "0.22"
+gtk4-layer-shell = "0.8.1"
+libc = "0.2"
+
+[build-dependencies]
+pkg-config = "0.3"

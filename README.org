@@ -1,0 +1,30 @@
+# mural
+
+A standalone wallpaper engine for GTK4 Wayland desktops.
+
+Mural owns the background layer: one surface per output, image and video
+wallpapers, crossfades, a rotated collection and per-output hotplug handling.
+It is a program, not a library host boundary.  A shell starts it with
+arguments; it does not link the shell.
+
+## Build and run
+
+```sh
+cargo build --release
+target/release/mural --path "$HOME/Pictures" --interval 900
+```
+
+`mural --help` lists the fit, animation, video and rotation options.  A
+`--current` file is shown first.  With no `--path`, Mural uses
+`$XDG_PICTURES_DIR` or `~/Pictures`.
+
+## Packaging
+
+```sh
+nix-build -E 'with import <nixpkgs> {}; callPackage ./default.nix {}'
+guix time-machine --channels=channels.scm -- build -f guix.scm
+```
+
+## Licence
+
+MIT.
