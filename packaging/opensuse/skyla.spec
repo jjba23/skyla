@@ -16,7 +16,7 @@
 #
 
 Name:           skyla
-Version:        0.3.3
+Version:        0.4.0
 Release:        0
 Summary:        Wallpaper engine for Wayland, written in Rust, GTK4 and GNU Guile Scheme
 License:        MIT
