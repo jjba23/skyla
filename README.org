@@ -5,7 +5,7 @@
 #+language: en
 #+options: toc:nil num:nil
 
-[[./badges/version-0.3.3.svg]] [[./badges/license-mit.svg]] [[./badges/rust-1.92+.svg]] [[./badges/gtk-4.18+.svg]] [[./badges/guile-3.0.svg]]
+[[./badges/version-0.4.0.svg]] [[./badges/license-mit.svg]] [[./badges/rust-1.92+.svg]] [[./badges/gtk-4.18+.svg]] [[./badges/guile-3.0.svg]]
 [[./badges/wayland-layer-shell.svg]] [[./badges/guix-guix-scm.svg]] [[./badges/nix-default-nix.svg]] [[./badges/cargo-test.svg]]
 
 #+attr_html: :width 900
@@ -14,7 +14,7 @@
 * Welcome!
 
 **Skýla owns your background.** One layer-shell surface per output, image and
-video wallpapers, crossfades, a rotated collection, per-output hotplug
+video wallpapers, fourteen transitions, a rotated collection, per-output hotplug
 handling — and it is configured by its own Scheme file, which it evaluates
 in-process with libguile. A session can start it with nothing but its name, and
 no shell is needed to evaluate a configuration for it. The command line still
@@ -28,7 +28,7 @@ desktop and shelters it from everything that would rather draw there.
 It is a program, not a library host boundary: no plugin API, no dependency on a
 shell, no D-Bus negotiation to find out what colour the launcher wants today.
 It draws the background, the background is its job, and the job is done in about
-3,200 lines of Rust and a 90-line Scheme module.
+6,200 lines of Rust and a 440-line Scheme module.
 
 MIT licensed · written in Rust 1.92+ · drawn with GTK 4.18+ on Wayland
 layer-shell · configured in GNU Guile 3.0 · packaged for Guix and Nix.
@@ -48,7 +48,8 @@ neither:
   Comment a wallpaper out for a week and put it back by deleting a =;;=.
 - **It reloads while it runs.** Save the file and the wallpaper follows — the
   picture that is on screen stays on screen unless the new configuration
-  actually asks for a different one.
+  actually asks for a different one, and a save no longer rebuilds the windows
+  or restarts a movie that did not change.
 - **It degrades politely.** A missing settings file is not an error. A key from
   a newer Skýla is not an error. A file that raises is reported once and the
   wallpaper you already have keeps drawing.
@@ -74,11 +75,51 @@ neither:
   and keep the picture you like.
 
 **Transitions**
-- Eight of them: =none=, =crossfade=, =fade=, =slide-left=, =slide-right=,
-  =slide-up=, =slide-down= and =zoom=, from instant to ten seconds, eased at
-  both ends so nothing kicks.
-- Optional Ken Burns: a slow breath in and out of the fitted picture, six
-  percent over a minute, so a still image never looks frozen.
+- Fourteen of them, in three families:
+
+  | Family  | Names                                                       | What it does                       |
+  |---------+-------------------------------------------------------------+------------------------------------|
+  | opacity | =none=, =crossfade=, =fade=, =zoom=, =defocus=               | one picture dissolves into the next |
+  | motion  | =slide-left=, =slide-right=, =slide-up=, =slide-down=        | both pictures travel across the output |
+  | reveal  | =wipe-left=, =wipe-right=, =wipe-up=, =wipe-down=, =circle=  | a clip uncovers the arriving picture |
+
+- Five easing curves (=linear=, =smooth=, =ease-in=, =ease-out=, =expo=), from
+  instant to ten seconds long, so a transition can kick or glide.
+- A list instead of one name cycles through the animations in turn, so a
+  rotation never looks twice the same.
+- Ken Burns in three modes: =zoom= (a slow breath in and out), =pan= (a sideways
+  sweep through the spare pixels =cover= leaves) and =drift= (both at once), so
+  a still image never looks frozen. The cycle length is yours.
+
+**Highlights and captions**
+- An animated overlay for the picture that is arriving: =frame= (a rectangle
+  that draws itself on, edge by edge), =trace= (a frame with a light running
+  around it) or =corners= (four brackets growing out of the corners), in any
+  colour and width.
+- A caption naming the arriving wallpaper in a corner of your choosing, at a
+  size you set. Both fade in with the transition and out with it, so nothing
+  stays on the desktop after the picture has settled.
+
+**Configuration**
+- The settings file is Scheme, and it is checked: a name the engine does not
+  know (=#:animation 'crossfad=) is reported with the names that would have
+  worked, instead of silently becoming the default.
+- Four presets — =calm=, =live=, =minimal= and =cinematic= — name a whole set of
+  values, and any key written beside one wins over it.
+- Helpers for the things a settings file ends up doing anyway: =skyla-expand=,
+  =skyla-pictures=, =skyla-config-dir=, =skyla-env=, and the name lists
+  (=skyla-animations= and friends).
+
+**Performance**
+- Decoded pictures are cached (four of them, keyed by path, size and
+  modification time), and the next rotation's picture is decoded ahead of time
+  once the transition that is running has finished. A rotation therefore paints
+  a texture it already has instead of waiting on a 4K JPEG.
+- A settings save, a chosen picture or a re-read of the collection updates the
+  windows that are already up: same outputs and same picture means no new
+  windows, no restarted decoder and no flash.
+- Animations run at the compositor's own frame rate rather than at a fixed
+  33 ms, and =#:fps= caps that again when battery matters more than smoothness.
 
 **Everything else**
 - Hotplug handling: a monitor appears, disappears or changes resolution and the
@@ -197,10 +238,10 @@ sudo apt install build-essential cargo rustc pkg-config libgtk-4-dev \
                  libwayland-dev
 
 ln -s packaging/debian debian
-dpkg-buildpackage -b -uc -us        # -> ../skyla_0.3.3-1_amd64.deb
+dpkg-buildpackage -b -uc -us        # -> ../skyla_0.4.0-1_amd64.deb
 rm debian
 
-sudo apt install ../skyla_0.3.3-1_amd64.deb
+sudo apt install ../skyla_0.4.0-1_amd64.deb
 #+end_src
 
 The package recommends =gstreamer1.0-plugins-good= and
@@ -255,8 +296,8 @@ own source directory:
 #+begin_src sh
 topdir=$(mktemp -d)
 mkdir -p "$topdir/SOURCES"
-git archive --format=tar.gz --prefix=skyla-0.3.3/ \
-    -o "$topdir/SOURCES/skyla-0.3.3.tar.gz" HEAD
+git archive --format=tar.gz --prefix=skyla-0.4.0/ \
+    -o "$topdir/SOURCES/skyla-0.4.0.tar.gz" HEAD
 rpmbuild -bb --define "_topdir $topdir" packaging/opensuse/skyla.spec
 #+end_src
 
@@ -378,7 +419,7 @@ set of values the engine will really use, and needs no display:
 
 #+begin_src sh
 $ skyla --print-config
-/* skyla 0.2.0: /home/you/.config/skyla/settings.scm */
+/* skyla 0.4.0: /home/you/.config/skyla/settings.scm */
 Settings {
     enabled: true,
     paths: [
@@ -386,13 +427,25 @@ Settings {
     ],
     interval_seconds: 600,
     shuffle: true,
-    animation: Crossfade,
+    animations: [
+        Crossfade,
+    ],
     animation_ms: 1200,
+    easing: Smooth,
     fit: Cover,
-    ken_burns: false,
+    ken_burns: None,
+    ken_burns_period: 60,
     video: true,
     mute_video: true,
     current: None,
+    overlay: None,
+    overlay_colour: #ffffff,
+    overlay_width: 3.0,
+    caption: false,
+    caption_position: BottomLeft,
+    caption_size: 14.0,
+    fps: 0,
+    preload: true,
 }
 #+end_src
 
@@ -403,8 +456,30 @@ skyla &
 #+end_src
 
 Now change =#:interval= to =60= and save. The wallpaper re-reads the file, and
-because only the clock changed, the picture on screen stays where it is. Change
-=#:current= instead, and it crossfades to the picture you named.
+because only the clock changed, the picture on screen stays where it is and the
+window is not rebuilt. Change =#:current= instead, and it crossfades to the
+picture you named.
+
+** 5. Or start from a preset
+
+A preset is a whole set of values with a name, and a key written beside one wins
+over it:
+
+#+begin_src scheme
+(use-modules (skyla config))
+
+(skyla!
+ #:preset 'cinematic        ; pan, 2000 ms changes, corner brackets
+ #:paths "~/Pictures/Wallpapers"
+ #:interval 300)
+#+end_src
+
+| Preset      | What it is                                                   |
+|-------------+--------------------------------------------------------------|
+| =calm=      | 15 min, 2.4 s crossfades, a slow breath, no overlay          |
+| =live=      | 5 min, wipes and a defocus, drift, a running trace, captions  |
+| =minimal=   | 30 min, a short linear fade, nothing else                     |
+| =cinematic= | 10 min, crossfades and iris, a pan, corner brackets, captions |
 
 * Running Skýla at login
 
@@ -464,12 +539,26 @@ Usage: skyla [OPTIONS]
   --interval SECONDS        Rotation interval, 0 disables it (default 900)
   --shuffle / --no-shuffle  Shuffle the rotation (default on)
   --animation NAME          none, crossfade, fade, slide-left, slide-right,
-                            slide-up, slide-down or zoom
+                            slide-up, slide-down, zoom, wipe-left, wipe-right,
+                            wipe-up, wipe-down, circle or defocus (repeatable:
+                            the list is cycled through)
   --animation-duration MS   Transition length, 0..10000 (default 1200)
+  --easing NAME             linear, smooth, ease-in, ease-out or expo
   --fit NAME                cover, contain or fill
   --ken-burns / --no-ken-burns
+  --ken-burns-mode NAME     none, zoom, pan or drift
+  --ken-burns-period S      Seconds for one Ken Burns cycle (5..3600)
+  --overlay NAME            none, frame, trace or corners
+  --overlay-colour COLOUR   #rrggbb, #rgb or a name such as gold
+  --overlay-width PX        Outline width, 1..64 (default 3)
+  --caption / --no-caption  Draw the arriving picture's name
+  --caption-position NAME   top-left, top-right, bottom-left, bottom-right
+  --caption-size POINTS     Caption size, 6..96 (default 14)
+  --fps RATE                Frame-rate cap, 0 for the screen's own rate
+  --preload / --no-preload  Decode the next picture before it is needed
   --video / --no-video      Allow video wallpapers (default on)
   --mute-video / --unmute-video
+  --enable / --disable      Draw a background, or draw nothing
   --print-config            Print the normalized configuration and exit
   -h, --help                Show this help
   -V, --version             Show the version
@@ -486,7 +575,12 @@ skyla --path ~/Pictures/Wallpapers --path /usr/share/backgrounds \
       --no-shuffle --interval 3600
 
 # Start on a specific picture, keep it there, drift the view slowly
-skyla --current ~/Pictures/night.png --interval 0 --ken-burns
+skyla --current ~/Pictures/night.png --interval 0 --ken-burns-mode drift
+
+# An iris every time, a gold outline tracing the picture that arrives, its name
+# in the corner, and no more than 60 frames a second
+skyla --animation circle --overlay trace --overlay-colour gold \
+      --caption --caption-position bottom-right --fps 60
 
 # Read another file, and still override one key from the shell
 skyla --config ~/work.scm --animation slide-left --animation-duration 800
@@ -517,12 +611,22 @@ raises exits with a failure instead of printing defaults that will not be used.
  #:current "~/Pictures/Wallpapers/night.png"
  #:interval 900
  #:shuffle? #t
- #:animation 'crossfade
+ #:animation (list 'crossfade 'zoom 'circle 'defocus)
  #:animation-duration 1200
+ #:easing 'smooth
  #:fit 'cover
- #:ken-burns? #f
+ #:ken-burns 'drift
+ #:ken-burns-period 90
  #:video? #t
- #:mute-video? #t)
+ #:mute-video? #t
+ #:overlay 'trace
+ #:overlay-colour "#ffd166"
+ #:overlay-width 3
+ #:caption? #t
+ #:caption-position 'bottom-left
+ #:caption-size 14
+ #:fps 0
+ #:preload? #t)
 #+end_src
 
 ** Every key
@@ -531,31 +635,57 @@ Every key, with the default a file that omits it keeps:
 
 | Key                    | Default      | Meaning                                                     |
 |------------------------+--------------+-------------------------------------------------------------|
+| =#:preset=             | ='default=   | =calm=, =live=, =minimal= or =cinematic=; values underneath the keys written beside it |
+| =#:enabled?=           | =#t=         | =#f= draws no background at all                               |
 | =#:paths=              | ='()=        | the wallpaper directories, walked to depth 12; a single path may be given instead of a list; empty means =$XDG_PICTURES_DIR= or =~/Pictures= |
 | =#:current=            | =#f=         | the file to show first, inside or outside the collection; =#f= means the first collected item |
 | =#:interval=           | =900=        | seconds between wallpapers, =0= to =86400=; =0= stops the rotation |
 | =#:shuffle?=           | =#t=         | pick the next wallpaper at random instead of in order        |
-| =#:animation=          | ='crossfade= | =none=, =crossfade=, =fade=, =slide-left=, =slide-right=, =slide-up=, =slide-down= or =zoom= |
+| =#:animation=          | ='crossfade= | one name, or a list of them to cycle through: =none=, =crossfade=, =fade=, =slide-left=, =slide-right=, =slide-up=, =slide-down=, =zoom=, =wipe-left=, =wipe-right=, =wipe-up=, =wipe-down=, =circle=, =defocus= |
 | =#:animation-duration= | =1200=       | transition length in milliseconds, =0= to =10000=               |
+| =#:easing=             | ='smooth=    | =linear=, =smooth=, =ease-in=, =ease-out= or =expo=            |
 | =#:fit=                | ='cover=     | =cover=, =contain= or =fill=                                  |
-| =#:ken-burns?=         | =#f=         | pan and zoom slowly inside a still image                      |
+| =#:ken-burns=          | ='none=      | =none=, =zoom=, =pan= or =drift=; the older =#:ken-burns?= is the same setting as a boolean (=#t= is ='zoom=) |
+| =#:ken-burns-period=   | =60=         | seconds for one cycle, =5= to =3600=                          |
 | =#:video?=             | =#t=         | allow video wallpapers (=mp4=, =webm=, =mkv=, ...)             |
 | =#:mute-video?=        | =#t=         | play a video wallpaper without sound                          |
+| =#:overlay=            | ='none=      | =none=, =frame=, =trace= or =corners=                         |
+| =#:overlay-colour=     | ="#ffffff"=  | ="#rgb"=, ="#rrggbb"=, ="#rrggbbaa"=, or a name such as ="gold"=; =#:overlay-color= is the same key |
+| =#:overlay-width=      | =3=          | outline width in pixels, =1= to =64=                          |
+| =#:caption?=           | =#f=         | name the arriving wallpaper while it arrives                  |
+| =#:caption-position=   | ='bottom-left= | =top-left=, =top-right=, =bottom-left= or =bottom-right=    |
+| =#:caption-size=       | =14=         | caption size in points, =6= to =96=                           |
+| =#:fps=                | =0=          | frames per second, =0= for the compositor's own rate, else =10= to =240= |
+| =#:preload?=           | =#t=         | decode the next picture while the current one is on screen    |
 
 The same table as flags, for the shell:
 
 | Key                    | Flag                                   |
 |------------------------+----------------------------------------|
+| =#:enabled?=           | =--enable= / =--disable=               |
 | =#:paths=              | =--path DIR= (repeatable)              |
 | =#:current=            | =--current FILE=                       |
 | =#:interval=           | =--interval SECONDS=                   |
 | =#:shuffle?=           | =--shuffle= / =--no-shuffle=           |
-| =#:animation=          | =--animation NAME=                     |
+| =#:animation=          | =--animation NAME= (repeatable)        |
 | =#:animation-duration= | =--animation-duration MS=              |
+| =#:easing=             | =--easing NAME=                        |
 | =#:fit=                | =--fit NAME=                           |
-| =#:ken-burns?=         | =--ken-burns= / =--no-ken-burns=       |
+| =#:ken-burns=          | =--ken-burns=, =--no-ken-burns= or =--ken-burns-mode NAME= |
+| =#:ken-burns-period=   | =--ken-burns-period SECONDS=           |
 | =#:video?=             | =--video= / =--no-video=               |
 | =#:mute-video?=        | =--mute-video= / =--unmute-video=      |
+| =#:overlay=            | =--overlay NAME=                       |
+| =#:overlay-colour=     | =--overlay-colour COLOUR=              |
+| =#:overlay-width=      | =--overlay-width PX=                   |
+| =#:caption?=           | =--caption= / =--no-caption=           |
+| =#:caption-position=   | =--caption-position NAME=              |
+| =#:caption-size=       | =--caption-size POINTS=                |
+| =#:fps=                | =--fps RATE=                           |
+| =#:preload?=           | =--preload= / =--no-preload=           |
+
+=#:preset= has no flag of its own: a preset is a way of writing a file, and a
+flag already says exactly one thing.
 
 ** How the file is read
 
@@ -564,9 +694,23 @@ The same table as flags, for the shell:
   newer Skýla still loads.
 - A leading =~= in a path is the user's home directory. No shell expands it, and
   none is needed.
-- A name may be written as a symbol (='cover=) or as a string (="cover"=).
-- A value of the wrong type leaves that setting at its default, rather than
-  refusing the whole file.
+- A name may be written as a symbol (='cover=) or as a string (="cover"=), in
+  any case.
+- A *name* the engine does not know is an error, and the error says what it
+  accepts:
+
+  #+begin_src text
+  skyla: could not read /home/you/.config/skyla/settings.scm: Scheme raised an
+  exception: animation is 'crossfad, which is not one of: none crossfade fade
+  slide-left slide-right slide-up slide-down zoom wipe-left wipe-right wipe-up
+  wipe-down circle defocus
+  #+end_src
+
+  A wrong *type* (=#:interval "soon"=) is reported the same way. A typo is worth
+  one clear message and the wallpaper you already have; it is not worth a
+  silently different desktop.
+- Numbers that the engine bounds are bounded again: an interval of a million
+  seconds is a day, =#:fps 2= is ten, a caption of 400 points is 96.
 - The file is watched: saving it re-reads the wallpaper without a restart. A
   file that raises is reported and the wallpaper on screen stays.
 - A missing file is not an error; the defaults above are used.
@@ -677,12 +821,42 @@ next tick simply advances to the next collected item.
 
 ** The transition
 
-The view holds two paintables and a progress value. Animation policy — fit
-geometry, offsets, opacity, zoom, easing — is plain arithmetic in
-=src/wallpaper.rs= with no GTK in it, which is why it can be tested without a
-compositor. The widget only applies the result to a snapshot. A zero duration,
-=Animation::None= or the very first picture draws without a transition, and
-Ken Burns keeps one slow breath going while a still image sits still.
+The view holds two paintables and a progress value. Animation policy is plain
+arithmetic in =src/wallpaper.rs= with no GTK in it: given an animation, an
+easing curve and a progress, `transition_frame` answers what each of the two
+pictures looks like right now — where it is, how transparent, how blurred, and
+what part of the output the arriving one may paint in. That is why the geometry
+can be tested without a compositor.
+
+The widget only applies the answer:
+
+- a crossfade (and =zoom=, and =defocus=) is one =push_cross_fade= node, so the
+  renderer composites both pictures in a single pass instead of blending two
+  opacity nodes itself;
+- a wipe or the iris is a clip — a rectangle, or a rounded clip whose corner
+  radius is half its side, which is a circle — on the arriving picture, so the
+  work is proportional to what is on screen;
+- an opacity of exactly one is not pushed at all, because a node the renderer
+  walks to multiply by one is a node it did not have to walk.
+
+The overlay and the caption come last, above both pictures, from rectangles that
+=src/overlay.rs= computed: the widget draws, it does not decide. A zero
+duration, =Animation::None= or the very first picture draws without a
+transition, and Ken Burns keeps a still picture moving while it sits still.
+
+** The cache
+
+=src/cache.rs= keeps the last four decoded pictures, keyed by path, size and
+modification time — a picture edited on disk is a different key and is read
+again. It holds the =GdkPixbufAnimation= rather than a texture, so an animated
+GIF is decoded once and walked from the cache, and a still one costs one texture
+the first time it is shown.
+
+After a change, once the transition that is running has finished, the next
+picture in the rotation is decoded ahead of time on the main loop. The
+transition is over by then, so a few milliseconds of decoding is a few
+milliseconds nobody is looking at, and the rotation itself becomes a texture
+upload.
 
 ** The Guile bridge
 
@@ -710,6 +884,12 @@ program.
 | =skyla: cannot watch ...; a save needs a restart=                | the file monitor could not be created for that path; restart after saving       |
 | A save seems to do nothing                                       | a reload keeps the picture on screen unless =#:current= names another one; a changed interval shows at the next rotation |
 | =skyla: Scheme raised an exception: ...=                          | the settings file does not evaluate; the wallpaper keeps what it has            |
+| =... animation is 'crossfad, which is not one of: ...=            | a name the engine does not know; the message lists the names that work          |
+| =... overlay-colour is "#gggggg", which is not a colour ...=      | a colour is ="#rgb"=, ="#rrggbb"=, ="#rrggbbaa"= or a name such as ="gold"=     |
+| The outline draws but nothing is captioned                        | =#:caption?= is off; the two are separate settings                              |
+| No outline at all                                                 | =#:overlay= is ='none= by default; ask for ='frame=, ='trace= or ='corners=     |
+| The outline shows for a moment and then goes                      | that is the transition: it fades out with the picture it was announcing         |
+| A rotation stutters on a huge picture                             | =#:preload?= should be on (it is by default); the first show of a file always decodes |
 | Videos are black or silent                                       | GStreamer plugins for the codec are missing; install =gst-plugins-good= and =gst-plugins-bad= |
 | Build stops at =guile-3.0.pc=                                    | install Guile's development package, or fix =PKG_CONFIG_PATH=                   |
 | =--print-config= shows defaults even though a file exists         | the file is not at =$XDG_CONFIG_HOME/skyla/settings.scm=; pass =--config PATH=   |
@@ -744,7 +924,7 @@ publishing goes through one script:
 
 #+begin_src sh
 scripts/release.sh check       # do the manifests and the Void template agree?
-scripts/release.sh set-version 0.3.3
+scripts/release.sh set-version 0.4.0
 scripts/release.sh verify      # fmt, clippy, tests
 scripts/release.sh publish     # tag, tarball, checksum, GitHub release
 #+end_src
@@ -758,9 +938,13 @@ scripts/release.sh publish     # tag, tarball, checksum, GitHub release
 | =src/guile.rs=, =src/guile/sys.rs= | the libguile boundary: the runtime and the audited C ABI |
 | =src/surface.rs=         | the layer-shell surfaces, the rotation clock and hotplug |
 | =src/collection.rs=, =src/rotation.rs= | the collection and its playlist              |
-| =src/wallpaper.rs=, =src/wallpaper_view.rs= | the transition policy and the widget     |
-| =scheme/skyla/config.scm= | =(skyla config)=: =(skyla!)= and =(skyla-settings)=   |
+| =src/cache.rs=           | the decoded pictures kept for the next rotation      |
+| =src/wallpaper.rs=       | the transition arithmetic: animations, easings, fit, Ken Burns |
+| =src/overlay.rs=         | the outline and the caption: geometry, colours, names |
+| =src/wallpaper_view.rs=  | the widget: paints a `PaintJob`, and nothing else    |
+| =scheme/skyla/config.scm= | =(skyla config)=: =(skyla!)=, the presets and the checks |
 | =tests/config.rs=        | the settings language, read without a display        |
+| =tests/rendering.rs=     | the drawing, rendered and read back pixel by pixel   |
 | =assets/=                | the logo and the banner, as hand-written SVG and PNG |
 | =default.nix=, =guix.scm=, =manifest.scm=, =channels.scm= | the Nix recipe, the Guix recipe, the development shell, the pinned Guix channels |
 | =packaging/= | the Debian, Void Linux, Arch and openSUSE recipes, one directory per family |
@@ -772,27 +956,37 @@ scripts/release.sh publish     # tag, tarball, checksum, GitHub release
 #+begin_src sh
 cargo fmt --all                                        # keep the diff quiet
 cargo clippy --all-targets --locked -- -D warnings     # no warnings, at all
-cargo test --locked                                    # 9 library, 5 program, 1 config
+cargo test --locked                                    # 47 library, 5 program, 2 binaries
 #+end_src
 
 =scripts/release.sh verify= runs all three in the order a release uses them.
 
 The test suites:
 
-- *9 library tests* — the settings decoder, the Scheme literal escaping, the
-  path rules, the Scheme value descriptions.
+- *47 library tests* — the settings decoder and its bounds, the transition
+  arithmetic (every animation, every easing, every Ken Burns mode), the overlay
+  geometry and colour parsing, the collection and the playlist, the monitor
+  signature, the cache keys, and the Scheme literal escaping.
 - *5 program tests* — argument parsing, overrides, and the rule that a flag
   beats the file while the file beats the defaults.
-- *one =config= test binary* (=harness = false=) — it reads a complete settings
-  file key by key, checks the defaults a bare =(skyla!)= keeps, checks that an
-  unknown key and an unset =#:current= are not errors, asserts that a broken
-  file is reported and a missing one is not — and then runs =skyla
-  --print-config= itself to prove all of it headless. It has its own =main=
-  because Guile is global and thread-affine, and libtest's worker threads are
-  precisely what a thread-affine runtime cannot be handed to.
+- *a =config= test binary* (=harness = false=) — it reads a complete settings
+  file key by key, checks the defaults a bare =(skyla!)= keeps, checks the
+  presets, checks that every wrong name is reported with the names that work,
+  checks that an unknown key and an unset =#:current= are not errors, asserts
+  that a broken file is reported and a missing one is not — and then runs
+  =skyla --print-config= itself to prove all of it headless. It has its own
+  =main= because Guile is global and thread-affine, and libtest's worker threads
+  are precisely what a thread-affine runtime cannot be handed to.
+- *a =rendering= test binary* (=harness = false=, and needing a display) — it
+  paints real frames with =paint()=, renders them through GSK's Cairo renderer
+  and reads the pixels back: a wipe that uncovers the wrong side, an iris that
+  grows from a corner, an outline drawn outside the output, or a pan that does
+  not move the picture all fail there. Without a display the binary reports
+  itself skipped, so a container build still passes. It has its own =main=
+  because GTK's snapshot API may only be called from the main thread.
 
-There is no display needed for any of it. What a test cannot prove is a live
-compositor: hotplug, a real save-and-reload, a video decoding — those are
+What no test can prove is a live compositor: hotplug, a real save-and-reload, a
+video decoding, a layer-shell surface on the background layer. Those are
 verified by hand on a Wayland session and noted in =NEWS.org= when a release
 does it.
 
@@ -828,13 +1022,22 @@ is still worth sending.
 ** Worth knowing before you start
 
 - The Rust and the Scheme are one program. A settings key touches
-  =scheme/skyla/config.scm= (the default and the alist entry), =src/settings.rs=
-  (the decode and the bounds), and =tests/config.rs= (the proof).
+  =scheme/skyla/config.scm= (the default, the check and the alist entry),
+  =src/settings.rs= (the decode and the bounds), =src/lib.rs= (=Settings= and
+  its default), =src/main.rs= (the flag that overrides it) and =tests/config.rs=
+  (the proof).
+- A new animation is three places, none of them the widget: a variant and its
+  name in =src/wallpaper.rs=, the layer or clip it asks for in
+  =transition_frame=, and a check in =tests/rendering.rs= that draws it and
+  looks at the pixels. A new overlay is the same idea in =src/overlay.rs=.
 - A new flag is an override, not a second source of truth: add it to
   =Overrides= in =src/main.rs= so the file and the shell cannot disagree.
 - Animation and geometry arithmetic belongs in =src/wallpaper.rs=, where it can
   be tested without a compositor; =src/wallpaper_view.rs= should stay a widget
   that knows how to draw a decision, not how to make one.
+- The drawing is a function of numbers (=paint()= and a =PaintJob=), not of a
+  widget. Keep it that way: it is the only reason a transition can be tested at
+  all.
 - =NEWS.org= gets the entry as part of the change. "Verified" and "not
   verified" are both useful lines in it.
 - The README is Org and the assets are hand-written SVG in =assets/=; both are

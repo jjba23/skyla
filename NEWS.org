@@ -12,6 +12,137 @@ This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioni
 
 Nothing yet. This is where the next release's entries will go.
 
+* v0.4.0 (2026-11-29)
+
+** Added
+
+- *Six more transitions, and a way to make them yours.*  =wipe-left=,
+  =wipe-right=, =wipe-up= and =wipe-down= uncover the arriving picture with a
+  hard clip edge, =circle= opens it as an iris from the middle of the output,
+  and =defocus= pulls focus: the picture that leaves blurs away while the one
+  that arrives comes out of the blur it started in.  With =crossfade=, =fade=,
+  =slide-*= and =zoom= that is fourteen.
+
+- *#:easing=, five curves: =linear=, =smooth= (the smoothstep the engine always
+  used), =ease-in=, =ease-out= and =expo=.  A transition can now kick or glide
+  instead of always doing the same thing.
+
+- *Ken Burns in three modes.*  =zoom= is the old breath; =pan= sweeps sideways
+  through the spare pixels =cover= leaves behind; =drift= does both at once.
+  =#:ken-burns-period= sets how long a cycle takes, and the cycle no longer
+  restarts every time the picture changes, so the motion never jumps.
+
+- *An animated highlight for the picture that is arriving.*  =#:overlay= takes
+  =frame= (a rectangle that draws itself on, edge by edge), =trace= (a frame
+  with a light running around it) or =corners= (four brackets growing out of
+  the corners), in =#:overlay-colour= (=#rrggbb=, =#rrggbbaa= or a name such as
+  ="gold"=) and =#:overlay-width=.  The overlay fades in with the transition and
+  out with it.
+
+- *Captions.*  =#:caption?= names the arriving wallpaper in a corner of your
+  choosing (=#:caption-position=, =#:caption-size=): its file's name and the
+  collection it lives in, because two collections both hold a =01.png=.
+
+- *A list of animations.*  =#:animation= accepts one name or a list, and a
+  rotation cycles through the list, so no two changes look the same.  The flag
+  =--animation= is repeatable for the same reason.
+
+- *Presets.*  =#:preset 'calm=, ='live=, ='minimal= or ='cinematic= names a
+  whole set of values underneath the keys written beside it, so
+  =(skyla! #:preset 'cinematic #:interval 300)= is a cinematic wallpaper that
+  changes every five minutes.  =(skyla-preset 'live)= returns one as the
+  keyword arguments =apply= takes.
+
+- *Configuration helpers and names in the module:* =skyla-expand=,
+  =skyla-pictures=, =skyla-config-dir=, =skyla-env=, =skyla-defaults=, and the
+  lists =(skyla-animations)=, =(skyla-easings)=, =(skyla-fits)=,
+  =(skyla-overlays)=, =(skyla-caption-positions)=, =(skyla-ken-burns-modes)=,
+  =(skyla-colours)= and =(skyla-presets)=.
+
+- *#:enabled?= (and =--enable= / =--disable=), =#:fps= (a frame-rate cap; =0=,
+  the default, draws at the compositor's own rate) and =#:preload?=.
+
+** Changed
+
+- *A name the engine does not know is now an error.*  =#:animation 'crossfad=
+  is reported with the names that would have worked instead of quietly becoming
+  a crossfade; a colour that is neither hex nor a name is reported the same way;
+  so is a value of the wrong type.  A key the language does not know is still
+  ignored, so a settings file from a newer Skýla still loads.
+- *The alist key for Ken Burns is a mode, not a boolean.*  =#:ken-burns?= still
+  works and means =#t= → ='zoom=; the engine's own name for it is =ken-burns=.
+- *=--print-config= prints =animations= (a list), =easing=, =ken_burns= (a
+  mode), the overlay, the caption and the frame-rate fields.*
+
+** Performance
+
+- *A settings save no longer rebuilds the background.*  The surfaces, their
+  windows and their decoders are kept when the outputs and the picture on screen
+  are the ones the new file asks for; only the settings that belong to the view
+  are re-applied.  Saving a file used to destroy and recreate every window, and
+  a video wallpaper restarted from the beginning each time.
+- *Decoded pictures are cached*, four of them, keyed by path, size and
+  modification time, and an animated GIF is decoded once rather than on every
+  rotation.
+- *The next picture is decoded ahead of time*, after the transition that is
+  running has finished, so a rotation paints a texture it already has.
+- *Animations run at the display's rate.*  The view used to cap itself at 33 ms
+  between frames; a frame is now drawn whenever the compositor asks for one, and
+  =#:fps= is there for the times that is too much.
+- *A crossfade is one render node.*  =push_cross_fade= composites both pictures
+  in a single pass instead of two opacity nodes the renderer blends itself; a
+  wipe or an iris is a clip, and not a second copy of the output; and a layer
+  with an opacity of exactly one is not wrapped in an opacity node at all.
+
+** Fixed
+
+- *Skýla could not be started with any of its own flags.*  The arguments were
+  also handed to =GApplication=, which does not know =--interval= or =--config=,
+  refused them and returned before the wallpaper was drawn: =skyla --interval
+  60= printed "Unknown option --interval" and stopped.  The program parses its
+  own arguments, so =GApplication= is now given none.
+- A settings file that stops calling =(skyla!)= went back to the *previous*
+  save's wallpaper instead of the defaults; every read now starts from the
+  defaults.
+- =skyla --print-config | head= panicked on a closed pipe; writing to stdout is
+  allowed to fail quietly now.
+
+** Verified
+
+- *The drawing, rendered and read back.*  =tests/rendering.rs= paints frames
+  with the same function the widget uses, renders them through GSK's Cairo
+  renderer and checks the pixels: a still picture fills the view, a crossfade at
+  half way is half of each colour, each wipe uncovers the side it is named
+  after, the iris opens at the centre and covers the corners when it is done,
+  both slides move the right way, a defocus shows both pictures, an outline is
+  drawn inside the output and leaves the picture alone, a corner bracket stays
+  in its corner, and a pan moves the picture.  This found a real error in the
+  first version of the crossfade: =push_cross_fade= records the start image
+  until its first =pop= and the end image until its second, and a single =pop=
+  left the pair half drawn and the snapshot unbalanced.
+- *On a live session, at 0.4.0.*  A wipe mid-transition, the iris half open,
+  the gold =trace= outline and the corner brackets, and the =bottom-left= and
+  =top-right= captions were all checked on a running GTK window (a two-output
+  Wayland session was not available to this release, so the layer-shell path
+  itself was not re-verified; the drawing does not depend on it).
+- *The configuration, headless.*  Every new key, every preset, every refusal and
+  its message, and the rule that a wrong type is reported, are in
+  =tests/config.rs=, which needs no display.
+
+** Not verified
+
+- A layer-shell background on a real multi-output Wayland session in this
+  release: hotplug, a per-output video, and a save while both outputs run.
+- A video wallpaper under the new in-place reconfiguration.  The code path is
+  shared with the still pictures, which were verified, but no movie was.
+- macOS, X11 and Broadway are still development paths, not supported desktops.
+
+** Packaging
+
+- The release script, the recipes and the install tree are unchanged; =0.4.0=
+  builds the same =$prefix/bin/skyla=, =share/guile/site/3.0/skyla=, the
+  documentation and the licence.
+
 * v0.3.3 (2026-11-29)
 
 ** Verified
