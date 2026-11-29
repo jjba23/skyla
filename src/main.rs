@@ -23,8 +23,9 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk4 as gtk;
 
+use skyla::overlay::{CaptionPosition, Colour, Overlay};
 use skyla::settings::{self, Config};
-use skyla::wallpaper::{Animation, Fit};
+use skyla::wallpaper::{Animation, Easing, Fit, KenBurns};
 use skyla::{Settings, VERSION, surface};
 
 const HELP: &str = "\
@@ -39,12 +40,26 @@ Usage: skyla [OPTIONS]
   --interval SECONDS        Rotation interval, 0 disables it (default 900)
   --shuffle / --no-shuffle  Shuffle the rotation (default on)
   --animation NAME          none, crossfade, fade, slide-left, slide-right,
-                            slide-up, slide-down or zoom
+                            slide-up, slide-down, zoom, wipe-left, wipe-right,
+                            wipe-up, wipe-down, circle or defocus (repeatable:
+                            the list is cycled through)
   --animation-duration MS   Transition length, 0..10000 (default 1200)
+  --easing NAME             linear, smooth, ease-in, ease-out or expo
   --fit NAME                cover, contain or fill
   --ken-burns / --no-ken-burns
+  --ken-burns-mode NAME     none, zoom, pan or drift
+  --ken-burns-period S      Seconds for one Ken Burns cycle (5..3600)
+  --overlay NAME            none, frame, trace or corners
+  --overlay-colour COLOUR   #rrggbb, #rgb or a name such as gold
+  --overlay-width PX        Outline width, 1..64 (default 3)
+  --caption / --no-caption  Draw the arriving picture's name
+  --caption-position NAME   top-left, top-right, bottom-left, bottom-right
+  --caption-size POINTS     Caption size, 6..96 (default 14)
+  --fps RATE                Frame-rate cap, 0 for the screen's own rate
+  --preload / --no-preload  Decode the next picture before it is needed
   --video / --no-video      Allow video wallpapers (default on)
   --mute-video / --unmute-video
+  --enable / --disable      Draw a background, or draw nothing
   --print-config            Print the normalized configuration and exit
   -h, --help                Show this help
   -V, --version             Show the version
@@ -66,13 +81,13 @@ fn main() -> ExitCode {
     };
 
     if options.help {
-        print!("{HELP}");
+        print_text(HELP);
 
         return ExitCode::SUCCESS;
     }
 
     if options.version {
-        println!("skyla {VERSION}");
+        print_line(&format!("skyla {VERSION}"));
 
         return ExitCode::SUCCESS;
     }
@@ -90,8 +105,13 @@ fn main() -> ExitCode {
     };
 
     if options.print_config {
-        println!("/* skyla {VERSION}: {} */", options.config.display());
-        println!("{settings:#?}");
+        // A closed pipe (--print-config | head) is not a failure worth a panic.
+        let printed = format!(
+            "/* skyla {VERSION}: {} */\n{settings:#?}",
+            options.config.display()
+        );
+
+        print_line(&printed);
 
         return ExitCode::SUCCESS;
     }
@@ -119,7 +139,13 @@ fn main() -> ExitCode {
     // and stays resident until the session stops it.
     let _hold = application.hold();
 
-    let _ = application.run();
+    // Skýla parses its own arguments, so GApplication is given none: a flag
+    // this program understands (`--interval`) is not a GTK option, and handing
+    // it over makes GApplication refuse to start at all.
+    let program = std::env::args()
+        .next()
+        .unwrap_or_else(|| "skyla".to_owned());
+    let _ = application.run_with_args(&[program.as_str()]);
 
     ExitCode::SUCCESS
 }
@@ -210,7 +236,7 @@ impl Daemon {
 // The command line
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 struct Options {
     config: PathBuf,
     overrides: Overrides,
@@ -221,18 +247,29 @@ struct Options {
 
 /// The flags that were actually given.  A flag that is absent leaves the
 /// settings file's value alone; a flag that is present wins over it.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 struct Overrides {
+    enabled: Option<bool>,
     paths: Option<Vec<PathBuf>>,
     current: Option<PathBuf>,
     interval_seconds: Option<u32>,
     shuffle: Option<bool>,
-    animation: Option<Animation>,
+    animations: Option<Vec<Animation>>,
     animation_ms: Option<u32>,
+    easing: Option<Easing>,
     fit: Option<Fit>,
-    ken_burns: Option<bool>,
+    ken_burns: Option<KenBurns>,
+    ken_burns_period: Option<u32>,
     video: Option<bool>,
     mute_video: Option<bool>,
+    overlay: Option<Overlay>,
+    overlay_colour: Option<Colour>,
+    overlay_width: Option<f64>,
+    caption: Option<bool>,
+    caption_position: Option<CaptionPosition>,
+    caption_size: Option<f64>,
+    fps: Option<u32>,
+    preload: Option<bool>,
 }
 
 impl Options {
@@ -270,21 +307,50 @@ impl Options {
                 "--interval" => {
                     options.overrides.interval_seconds = Some(parse_number(&value()?, &name)?)
                 }
-                "--animation" => {
-                    options.overrides.animation = Some(parse_animation(&value()?, &name)?)
-                }
+                "--animation" => options
+                    .overrides
+                    .animations
+                    .get_or_insert_with(Vec::new)
+                    .push(parse_animation(&value()?, &name)?),
                 "--animation-duration" => {
                     options.overrides.animation_ms = Some(parse_number(&value()?, &name)?)
                 }
+                "--easing" => options.overrides.easing = Some(parse_easing(&value()?, &name)?),
                 "--fit" => options.overrides.fit = Some(parse_fit(&value()?, &name)?),
                 "--shuffle" => options.overrides.shuffle = Some(true),
                 "--no-shuffle" => options.overrides.shuffle = Some(false),
-                "--ken-burns" => options.overrides.ken_burns = Some(true),
-                "--no-ken-burns" => options.overrides.ken_burns = Some(false),
+                "--ken-burns" => options.overrides.ken_burns = Some(KenBurns::Zoom),
+                "--no-ken-burns" => options.overrides.ken_burns = Some(KenBurns::None),
+                "--ken-burns-mode" => {
+                    options.overrides.ken_burns = Some(parse_ken_burns(&value()?, &name)?)
+                }
+                "--ken-burns-period" => {
+                    options.overrides.ken_burns_period = Some(parse_number(&value()?, &name)?)
+                }
                 "--video" => options.overrides.video = Some(true),
                 "--no-video" => options.overrides.video = Some(false),
                 "--mute-video" => options.overrides.mute_video = Some(true),
                 "--unmute-video" => options.overrides.mute_video = Some(false),
+                "--overlay" => options.overrides.overlay = Some(parse_overlay(&value()?, &name)?),
+                "--overlay-colour" | "--overlay-color" => {
+                    options.overrides.overlay_colour = Some(parse_colour(&value()?, &name)?)
+                }
+                "--overlay-width" => {
+                    options.overrides.overlay_width = Some(parse_float(&value()?, &name)?)
+                }
+                "--caption" => options.overrides.caption = Some(true),
+                "--no-caption" => options.overrides.caption = Some(false),
+                "--caption-position" => {
+                    options.overrides.caption_position = Some(parse_position(&value()?, &name)?)
+                }
+                "--caption-size" => {
+                    options.overrides.caption_size = Some(parse_float(&value()?, &name)?)
+                }
+                "--fps" => options.overrides.fps = Some(parse_number(&value()?, &name)?),
+                "--preload" => options.overrides.preload = Some(true),
+                "--no-preload" => options.overrides.preload = Some(false),
+                "--enable" => options.overrides.enabled = Some(true),
+                "--disable" => options.overrides.enabled = Some(false),
                 "--print-config" => options.print_config = true,
                 "-h" | "--help" => options.help = true,
                 "-V" | "--version" => options.version = true,
@@ -331,6 +397,10 @@ impl Options {
 
 impl Overrides {
     fn apply(&self, settings: &mut Settings) {
+        if let Some(enabled) = self.enabled {
+            settings.enabled = enabled;
+        }
+
         if let Some(paths) = self.paths.as_ref() {
             settings.paths = paths.clone();
         }
@@ -347,12 +417,16 @@ impl Overrides {
             settings.shuffle = shuffle;
         }
 
-        if let Some(animation) = self.animation {
-            settings.animation = animation;
+        if let Some(animations) = self.animations.as_ref() {
+            settings.animations = animations.clone();
         }
 
         if let Some(animation_ms) = self.animation_ms {
             settings.animation_ms = animation_ms;
+        }
+
+        if let Some(easing) = self.easing {
+            settings.easing = easing;
         }
 
         if let Some(fit) = self.fit {
@@ -363,12 +437,48 @@ impl Overrides {
             settings.ken_burns = ken_burns;
         }
 
+        if let Some(ken_burns_period) = self.ken_burns_period {
+            settings.ken_burns_period = ken_burns_period;
+        }
+
         if let Some(video) = self.video {
             settings.video = video;
         }
 
         if let Some(mute_video) = self.mute_video {
             settings.mute_video = mute_video;
+        }
+
+        if let Some(overlay) = self.overlay {
+            settings.overlay = overlay;
+        }
+
+        if let Some(overlay_colour) = self.overlay_colour {
+            settings.overlay_colour = overlay_colour;
+        }
+
+        if let Some(overlay_width) = self.overlay_width {
+            settings.overlay_width = overlay_width;
+        }
+
+        if let Some(caption) = self.caption {
+            settings.caption = caption;
+        }
+
+        if let Some(caption_position) = self.caption_position {
+            settings.caption_position = caption_position;
+        }
+
+        if let Some(caption_size) = self.caption_size {
+            settings.caption_size = caption_size;
+        }
+
+        if let Some(fps) = self.fps {
+            settings.fps = fps;
+        }
+
+        if let Some(preload) = self.preload {
+            settings.preload = preload;
         }
     }
 }
@@ -379,19 +489,91 @@ fn parse_number(value: &str, option: &str) -> Result<u32, String> {
         .map_err(|_| format!("'{option}' needs a number, not '{value}'"))
 }
 
+fn parse_float(value: &str, option: &str) -> Result<f64, String> {
+    match value.parse::<f64>() {
+        Ok(number) if number.is_finite() && number >= 0.0 => Ok(number),
+        _ => Err(format!("'{option}' needs a number, not '{value}'")),
+    }
+}
+
 fn parse_animation(value: &str, option: &str) -> Result<Animation, String> {
-    Animation::parse(value)
-        .ok_or_else(|| format!("'{option}' needs a known animation, not '{value}'"))
+    Animation::parse(value).ok_or_else(|| {
+        format!(
+            "'{option}' needs a known animation, not '{value}' ({})",
+            Animation::names().join(", ")
+        )
+    })
+}
+
+fn parse_easing(value: &str, option: &str) -> Result<Easing, String> {
+    Easing::parse(value).ok_or_else(|| {
+        format!(
+            "'{option}' needs a known easing, not '{value}' ({})",
+            Easing::names().join(", ")
+        )
+    })
 }
 
 fn parse_fit(value: &str, option: &str) -> Result<Fit, String> {
-    Fit::parse(value).ok_or_else(|| format!("'{option}' needs a known fit, not '{value}'"))
+    Fit::parse(value).ok_or_else(|| {
+        format!(
+            "'{option}' needs a known fit, not '{value}' ({})",
+            Fit::names().join(", ")
+        )
+    })
+}
+
+fn parse_ken_burns(value: &str, option: &str) -> Result<KenBurns, String> {
+    KenBurns::parse(value).ok_or_else(|| {
+        format!(
+            "'{option}' needs a known Ken Burns mode, not '{value}' ({})",
+            KenBurns::names().join(", ")
+        )
+    })
+}
+
+fn parse_overlay(value: &str, option: &str) -> Result<Overlay, String> {
+    Overlay::parse(value).ok_or_else(|| {
+        format!(
+            "'{option}' needs a known overlay, not '{value}' ({})",
+            Overlay::names().join(", ")
+        )
+    })
+}
+
+fn parse_colour(value: &str, option: &str) -> Result<Colour, String> {
+    Colour::parse(value)
+        .ok_or_else(|| format!("'{option}' needs a colour such as #ffd166 or gold, not '{value}'"))
+}
+
+fn parse_position(value: &str, option: &str) -> Result<CaptionPosition, String> {
+    CaptionPosition::parse(value).ok_or_else(|| {
+        format!(
+            "'{option}' needs a corner, not '{value}' ({})",
+            CaptionPosition::names().join(", ")
+        )
+    })
 }
 
 fn usage_error(message: &str) -> ExitCode {
     eprintln!("skyla: {message}; try --help");
 
     ExitCode::from(2)
+}
+
+/// Write to stdout without dying when the reader has gone away: `skyla
+/// --print-config | head` is a normal way to read a configuration.
+fn print_text(text: &str) {
+    use std::io::Write;
+
+    let mut stdout = std::io::stdout().lock();
+
+    let _ = write!(stdout, "{text}");
+    let _ = stdout.flush();
+}
+
+fn print_line(text: &str) {
+    print_text(&format!("{text}\n"));
 }
 
 #[cfg(test)]
@@ -425,13 +607,16 @@ mod tests {
 
         assert_eq!(options.config, PathBuf::from(ABSENT));
         assert_eq!(settings.interval_seconds, 900);
-        assert_eq!(settings.animation, Animation::Crossfade);
+        assert_eq!(settings.animations, vec![Animation::Crossfade]);
         assert_eq!(settings.animation_ms, 1200);
+        assert_eq!(settings.easing, Easing::Smooth);
         assert_eq!(settings.fit, Fit::Cover);
         assert!(settings.shuffle);
-        assert!(!settings.ken_burns);
+        assert_eq!(settings.ken_burns, KenBurns::None);
+        assert_eq!(settings.overlay, Overlay::None);
         assert!(settings.video);
         assert!(settings.mute_video);
+        assert!(settings.preload);
         assert_eq!(settings.paths, vec![settings::default_pictures_directory()]);
     }
 
@@ -448,13 +633,35 @@ mod tests {
             "--no-shuffle",
             "--animation",
             "Zoom",
+            "--animation",
+            "circle",
             "--animation-duration",
             "500",
+            "--easing",
+            "ease-in",
             "--fit",
             "fill",
-            "--ken-burns",
+            "--ken-burns-mode",
+            "drift",
+            "--ken-burns-period",
+            "120",
             "--no-video",
-            "--mute-video",
+            "--unmute-video",
+            "--overlay",
+            "trace",
+            "--overlay-colour",
+            "#ffd166",
+            "--overlay-width",
+            "5.5",
+            "--caption",
+            "--caption-position",
+            "top-right",
+            "--caption-size",
+            "22",
+            "--fps",
+            "90",
+            "--no-preload",
+            "--disable",
         ]);
         let settings = options.read(&mut None, None).expect("the flags");
 
@@ -465,12 +672,26 @@ mod tests {
         assert_eq!(settings.current, Some(PathBuf::from("/c.png")));
         assert_eq!(settings.interval_seconds, 30);
         assert!(!settings.shuffle);
-        assert_eq!(settings.animation, Animation::Zoom);
+        assert_eq!(
+            settings.animations,
+            vec![Animation::Zoom, Animation::Circle]
+        );
         assert_eq!(settings.animation_ms, 500);
+        assert_eq!(settings.easing, Easing::EaseIn);
         assert_eq!(settings.fit, Fit::Fill);
-        assert!(settings.ken_burns);
+        assert_eq!(settings.ken_burns, KenBurns::Drift);
+        assert_eq!(settings.ken_burns_period, 120);
         assert!(!settings.video);
-        assert!(settings.mute_video);
+        assert!(!settings.mute_video);
+        assert_eq!(settings.overlay, Overlay::Trace);
+        assert_eq!(settings.overlay_colour.hex(), "#ffd166");
+        assert_eq!(settings.overlay_width, 5.5);
+        assert!(settings.caption);
+        assert_eq!(settings.caption_position, CaptionPosition::TopRight);
+        assert_eq!(settings.caption_size, 22.0);
+        assert_eq!(settings.fps, 90);
+        assert!(!settings.preload);
+        assert!(!settings.enabled);
     }
 
     #[test]

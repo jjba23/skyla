@@ -20,9 +20,12 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::Settings;
 use crate::guile::{Guile, GuileError, SchemeValue};
-use crate::wallpaper::{Animation, Fit};
+use crate::overlay::{CaptionPosition, Colour, Overlay};
+use crate::wallpaper::{
+    Animation, Easing, Fit, KEN_BURNS_MAX_PERIOD_SECONDS, KEN_BURNS_MIN_PERIOD_SECONDS, KenBurns,
+};
+use crate::{MAX_CAPTION_SIZE, MAX_FPS, MIN_CAPTION_SIZE, MIN_FPS, Settings};
 
 /// The settings file a wallpaper reads when no path is given.
 pub fn default_config_path() -> PathBuf {
@@ -105,8 +108,22 @@ pub fn normalized(mut settings: Settings) -> Settings {
         settings.paths.push(default_pictures_directory());
     }
 
+    if settings.animations.is_empty() {
+        settings.animations.push(Animation::default());
+    }
+
     settings.interval_seconds = settings.interval_seconds.min(86_400);
     settings.animation_ms = settings.animation_ms.min(10_000);
+    settings.ken_burns_period = settings
+        .ken_burns_period
+        .clamp(KEN_BURNS_MIN_PERIOD_SECONDS, KEN_BURNS_MAX_PERIOD_SECONDS);
+    settings.caption_size = settings
+        .caption_size
+        .clamp(MIN_CAPTION_SIZE, MAX_CAPTION_SIZE);
+
+    if settings.fps != 0 {
+        settings.fps = settings.fps.clamp(MIN_FPS, MAX_FPS);
+    }
 
     settings
 }
@@ -132,6 +149,12 @@ impl Config {
         if !config.is_file() {
             return Err(format!("no settings file at {}", config.display()));
         }
+
+        // Every read starts from the defaults, so a file that no longer calls
+        // `(skyla!)` cannot keep the wallpaper the previous save asked for.
+        // Best effort: a build without the Scheme module reports that from the
+        // load below, where the message can name the file it could not read.
+        let _ = self.guile.reset_settings();
 
         self.guile
             .load(config)
@@ -160,11 +183,18 @@ impl Config {
 /// A key the language does not know is ignored, and a value of the wrong type
 /// leaves that setting at its default: a settings file is a place to add a key
 /// before the engine learns it, not a contract that stops the wallpaper.
+/// Values the module *does* know are checked in `scheme/skyla/config.scm`,
+/// where a typo can be reported with the list of names that would have worked.
 pub fn from_alist(entries: &[(String, SchemeValue)]) -> Settings {
     let mut settings = Settings::default();
 
     for (key, value) in entries {
         match key.as_str() {
+            "enabled?" => {
+                if let Some(enabled) = flag(value) {
+                    settings.enabled = enabled;
+                }
+            }
             "paths" => {
                 if let Some(paths) = path_list(value) {
                     settings.paths = paths;
@@ -186,8 +216,8 @@ pub fn from_alist(entries: &[(String, SchemeValue)]) -> Settings {
                 }
             }
             "animation" => {
-                if let Some(animation) = text(value).as_deref().and_then(Animation::parse) {
-                    settings.animation = animation;
+                if let Some(animations) = animation_list(value) {
+                    settings.animations = animations;
                 }
             }
             "animation-duration" => {
@@ -195,14 +225,34 @@ pub fn from_alist(entries: &[(String, SchemeValue)]) -> Settings {
                     settings.animation_ms = number.clamp(0, 10_000);
                 }
             }
+            "easing" => {
+                if let Some(easing) = text(value).as_deref().and_then(Easing::parse) {
+                    settings.easing = easing;
+                }
+            }
             "fit" => {
                 if let Some(fit) = text(value).as_deref().and_then(Fit::parse) {
                     settings.fit = fit;
                 }
             }
+            // `ken-burns?` is the boolean the language started with; a
+            // `ken-burns` mode is the richer spelling of the same setting.
             "ken-burns?" => {
                 if let Some(enabled) = flag(value) {
-                    settings.ken_burns = enabled;
+                    settings.ken_burns = KenBurns::from_flag(enabled);
+                }
+            }
+            "ken-burns" => {
+                if let Some(mode) = flag(value)
+                    .map(KenBurns::from_flag)
+                    .or_else(|| text(value).as_deref().and_then(KenBurns::parse))
+                {
+                    settings.ken_burns = mode;
+                }
+            }
+            "ken-burns-period" => {
+                if let Some(number) = integer(value) {
+                    settings.ken_burns_period = number;
                 }
             }
             "video?" => {
@@ -213,6 +263,57 @@ pub fn from_alist(entries: &[(String, SchemeValue)]) -> Settings {
             "mute-video?" => {
                 if let Some(enabled) = flag(value) {
                     settings.mute_video = enabled;
+                }
+            }
+            "overlay" => {
+                if let Some(overlay) = flag(value)
+                    .map(|enabled| {
+                        if enabled {
+                            Overlay::Frame
+                        } else {
+                            Overlay::None
+                        }
+                    })
+                    .or_else(|| text(value).as_deref().and_then(Overlay::parse))
+                {
+                    settings.overlay = overlay;
+                }
+            }
+            // Both spellings are accepted for the two keys whose name it is
+            // safe to disagree about.
+            "overlay-colour" | "overlay-color" => {
+                if let Some(colour) = text(value).as_deref().and_then(Colour::parse) {
+                    settings.overlay_colour = colour;
+                }
+            }
+            "overlay-width" => {
+                if let Some(width) = number(value) {
+                    settings.overlay_width = width;
+                }
+            }
+            "caption?" => {
+                if let Some(enabled) = flag(value) {
+                    settings.caption = enabled;
+                }
+            }
+            "caption-position" => {
+                if let Some(position) = text(value).as_deref().and_then(CaptionPosition::parse) {
+                    settings.caption_position = position;
+                }
+            }
+            "caption-size" => {
+                if let Some(size) = number(value) {
+                    settings.caption_size = size;
+                }
+            }
+            "fps" => {
+                if let Some(number) = integer(value) {
+                    settings.fps = number;
+                }
+            }
+            "preload?" => {
+                if let Some(enabled) = flag(value) {
+                    settings.preload = enabled;
                 }
             }
             // A key this build does not know: the settings file is still valid.
@@ -241,6 +342,14 @@ fn text(value: &SchemeValue) -> Option<String> {
     }
 }
 
+fn number(value: &SchemeValue) -> Option<f64> {
+    match value {
+        SchemeValue::Integer(number) => Some((*number).max(0) as f64),
+        SchemeValue::Number(number) if number.is_finite() && *number >= 0.0 => Some(*number),
+        _ => None,
+    }
+}
+
 fn integer(value: &SchemeValue) -> Option<u32> {
     match value {
         SchemeValue::Integer(number) => u32::try_from((*number).clamp(0, i64::from(u32::MAX))).ok(),
@@ -263,6 +372,24 @@ fn path_list(value: &SchemeValue) -> Option<Vec<PathBuf>> {
     }
 
     Some(items.into_iter().map(PathBuf::from).collect())
+}
+
+/// `#:animation` is one name or a list of names to cycle through.
+fn animation_list(value: &SchemeValue) -> Option<Vec<Animation>> {
+    let names: Vec<String> = match value {
+        SchemeValue::List(items) => items.iter().filter_map(text).collect(),
+        single => text(single).into_iter().collect(),
+    };
+    let animations: Vec<Animation> = names
+        .iter()
+        .filter_map(|name| Animation::parse(name))
+        .collect();
+
+    if animations.is_empty() {
+        return None;
+    }
+
+    Some(animations)
 }
 
 fn describe(what: &str, error: GuileError) -> String {
@@ -293,13 +420,17 @@ mod tests {
         let defaults = Settings::default();
 
         assert_eq!(settings.interval_seconds, defaults.interval_seconds);
-        assert_eq!(settings.animation, defaults.animation);
+        assert_eq!(settings.animations, defaults.animations);
         assert_eq!(settings.animation_ms, defaults.animation_ms);
+        assert_eq!(settings.easing, defaults.easing);
         assert_eq!(settings.fit, defaults.fit);
         assert_eq!(settings.shuffle, defaults.shuffle);
-        assert!(!settings.ken_burns);
+        assert_eq!(settings.ken_burns, KenBurns::None);
+        assert_eq!(settings.overlay, Overlay::None);
         assert!(settings.video);
         assert!(settings.mute_video);
+        assert!(settings.preload);
+        assert_eq!(settings.fps, 0);
         assert_eq!(settings.current, None);
         assert_eq!(settings.paths, vec![default_pictures_directory()]);
     }
@@ -335,5 +466,96 @@ mod tests {
         let entries = vec![("current".to_owned(), SchemeValue::Bool(false))];
 
         assert_eq!(from_alist(&entries).current, None);
+    }
+
+    #[test]
+    fn an_animation_list_survives_a_name_it_does_not_know() {
+        let entries = vec![(
+            "animation".to_owned(),
+            SchemeValue::List(vec![
+                SchemeValue::Symbol("zoom".to_owned()),
+                SchemeValue::Text("explode".to_owned()),
+                SchemeValue::Symbol("circle".to_owned()),
+            ]),
+        )];
+        let settings = from_alist(&entries);
+
+        assert_eq!(
+            settings.animations,
+            vec![Animation::Zoom, Animation::Circle]
+        );
+        assert_eq!(settings.animation(), Animation::Zoom);
+        assert_eq!(settings.animation_for(0), Animation::Zoom);
+        assert_eq!(settings.animation_for(1), Animation::Circle);
+        assert_eq!(settings.animation_for(2), Animation::Zoom);
+    }
+
+    #[test]
+    fn the_ken_burns_boolean_and_mode_are_one_setting() {
+        let by_flag = from_alist(&[("ken-burns?".to_owned(), SchemeValue::Bool(true))]);
+
+        assert_eq!(by_flag.ken_burns, KenBurns::Zoom);
+
+        let by_mode = from_alist(&[(
+            "ken-burns".to_owned(),
+            SchemeValue::Symbol("drift".to_owned()),
+        )]);
+
+        assert_eq!(by_mode.ken_burns, KenBurns::Drift);
+
+        let off = from_alist(&[("ken-burns".to_owned(), SchemeValue::Bool(false))]);
+
+        assert_eq!(off.ken_burns, KenBurns::None);
+    }
+
+    #[test]
+    fn an_overlay_reads_a_name_or_a_boolean() {
+        let named = from_alist(&[(
+            "overlay".to_owned(),
+            SchemeValue::Symbol("trace".to_owned()),
+        )]);
+
+        assert_eq!(named.overlay, Overlay::Trace);
+
+        let flag = from_alist(&[("overlay".to_owned(), SchemeValue::Bool(true))]);
+
+        assert_eq!(flag.overlay, Overlay::Frame);
+
+        let colour = from_alist(&[
+            (
+                "overlay-color".to_owned(),
+                SchemeValue::Text("#ffd166".to_owned()),
+            ),
+            ("overlay-width".to_owned(), SchemeValue::Number(4.5)),
+        ]);
+
+        assert_eq!(colour.overlay_colour.hex(), "#ffd166");
+        assert_eq!(colour.overlay_width, 4.5);
+    }
+
+    #[test]
+    fn a_file_and_a_flag_share_their_bounds() {
+        let settings = normalized(from_alist(&[
+            ("fps".to_owned(), SchemeValue::Integer(4)),
+            ("caption-size".to_owned(), SchemeValue::Number(400.0)),
+            ("ken-burns-period".to_owned(), SchemeValue::Integer(1)),
+        ]));
+
+        assert_eq!(settings.fps, MIN_FPS);
+        assert_eq!(settings.caption_size, MAX_CAPTION_SIZE);
+        assert_eq!(settings.ken_burns_period, KEN_BURNS_MIN_PERIOD_SECONDS);
+        assert_eq!(
+            normalized(from_alist(&[("fps".to_owned(), SchemeValue::Integer(0))])).fps,
+            0
+        );
+        assert_eq!(Settings::default().frame_interval(), None);
+        assert_eq!(
+            Settings {
+                fps: 60,
+                ..Settings::default()
+            }
+            .frame_interval(),
+            Some(std::time::Duration::from_secs_f64(1.0 / 60.0))
+        );
     }
 }

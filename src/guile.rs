@@ -165,7 +165,20 @@ impl Guile {
         let true_value = eval_raw("#t")?;
         let false_value = eval_raw("#f")?;
         let describe = Root::new(eval_raw(
-            "(lambda (args) (with-output-to-string (lambda () (write args))))",
+            "(lambda (args)
+               (with-output-to-string
+                 (lambda ()
+                   ;; `(error message)' arrives as (#f \"~A\" (message) #f).  The
+                   ;; message a settings file wrote is worth more than the shape
+                   ;; it arrived in, so it is unwrapped when it is exactly that.
+                   (if (and (list? args)
+                            (= (length args) 4)
+                            (equal? (cadr args) \"~A\")
+                            (pair? (caddr args))
+                            (null? (cdr (caddr args)))
+                            (string? (car (caddr args))))
+                       (display (car (caddr args)))
+                       (write args)))))",
         )?);
         let symbol_predicate = Root::new(eval_raw("(lambda (value) (symbol? value))")?);
 
@@ -236,6 +249,15 @@ impl Guile {
         let _root = Root::new(value);
 
         self.value(value)
+    }
+
+    /// Ask `(skyla config)` to forget what the last settings file produced.
+    ///
+    /// The module remembers the settings of the file it last read, so a save
+    /// that removes the `(skyla!)` call would otherwise keep a configuration
+    /// that is no longer written down anywhere.  Reading a file starts here.
+    pub fn reset_settings(&self) -> Result<(), GuileError> {
+        self.eval("(use-modules (skyla config)) (skyla-reset!)")
     }
 
     fn catch(

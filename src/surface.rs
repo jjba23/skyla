@@ -3,11 +3,24 @@
 // SPDX-License-Identifier: MIT
 // Copyright © Josep Bigorra <jjbigorra@gmail.com>
 
-//! The first Rust-owned background.
+//! The surfaces Skýla owns: one layer-shell window per output.
 //!
-//! One layer-shell surface per output, a `SkylaWallpaperView` in each, and a
-//! rotation timer driven by the collection/playlist modules.  Skýla is the
-//! only owner of the background; it has no shell host.
+//! One `SkylaWallpaperView` per output, and a rotation timer driven by the
+//! collection/playlist modules.  Skýla is the only owner of the background; it
+//! has no shell host.
+//!
+//! Two rules shape this module.
+//!
+//! *A save is not a restart.*  [`present`] compares what it is asked for with
+//! what is already on screen: the same outputs and the same picture keep their
+//! windows, their movies and their decoders, and only the settings that belong
+//! to the view are re-applied.  A settings save therefore no longer flickers or
+//! restarts a video that did not change.
+//!
+//! *A decode is the expensive part.*  [`crate::cache`] holds the last few
+//! decoded pictures, and after a change (once the transition is over) the next
+//! rotation's picture is decoded ahead of time, so a rotation paints a texture
+//! it already has instead of making the main loop wait for a 4K JPEG.
 //!
 //! The surface set follows the outputs the way C's `sync_surfaces` does.  The
 //! outputs are signed as `CONNECTOR:WxH;` in model order; a hotplug or a
@@ -29,8 +42,10 @@ use gtk4 as gtk;
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use crate::Settings;
+use crate::cache::{Media, TextureCache};
 use crate::collection::collect;
 use crate::layer_shell_available;
+use crate::overlay::caption_for;
 use crate::rotation::Playlist;
 use crate::wallpaper::{Animation, Kind, kind_for_path};
 use crate::wallpaper_view::SkylaWallpaperView;
@@ -48,6 +63,10 @@ thread_local! {
     static SYNC: RefCell<Option<glib::SourceId>> = const { RefCell::new(None) };
     /// What a rebuild needs after `present` has returned.
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
+    /// The decoded pictures, shared by every surface on every output.
+    static CACHE: RefCell<TextureCache> = const { RefCell::new(TextureCache::new()) };
+    /// The decode of the next picture, waiting until the transition is over.
+    static PRELOAD: RefCell<Option<glib::SourceId>> = const { RefCell::new(None) };
 }
 
 struct Surface {
@@ -56,6 +75,9 @@ struct Surface {
     /// The stream currently painting this surface, if the item is a video.
     /// Held so a rebuild can pause it instead of leaving it to the GC.
     media: RefCell<Option<gtk::MediaStream>>,
+    /// The picture this surface is showing, so a reconfigure knows whether it
+    /// has to load anything at all.
+    loaded: RefCell<Option<PathBuf>>,
 }
 
 struct LiveSurface {
@@ -70,6 +92,9 @@ struct Session {
     /// The item a new output must show; rotation keeps it current.
     selected: PathBuf,
     outputs: String,
+    /// How many pictures this run has changed: which animation of the list the
+    /// next change uses.
+    step: usize,
 }
 
 /// One output as the signature sees it.  Separated from `GdkMonitor` so the
@@ -106,11 +131,9 @@ pub fn needs_rebuild(previous: Option<&str>, outputs: &[Output], surfaces: usize
 /// Destroy the backgrounds, the rotation timer and the monitor watch presented
 /// last.
 pub fn clear() {
-    ROTATION.with(|slot| {
-        if let Some(timer) = slot.borrow_mut().take() {
-            crate::remove_source(timer);
-        }
-    });
+    stop_rotation();
+    stop_preload();
+
     MONITORS.with(|slot| {
         if let Some((model, handler)) = slot.borrow_mut().take() {
             model.disconnect(handler);
@@ -136,10 +159,18 @@ pub fn selected() -> Option<PathBuf> {
     })
 }
 
+/// Draw the wallpaper these settings describe.
+///
+/// When the outputs and the picture on screen are already the ones asked for,
+/// this updates the live surfaces instead of rebuilding them: no new windows,
+/// no restarted movie, no flash of black between two frames of the same
+/// wallpaper.
 pub fn present(application: &gtk::Application, settings: &Settings) {
-    clear();
+    stop_rotation();
 
     if !settings.enabled {
+        clear();
+
         return;
     }
 
@@ -150,39 +181,110 @@ pub fn present(application: &gtk::Application, settings: &Settings) {
             "skyla: wallpaper is enabled but no supported files were found in {:?}",
             settings.paths
         );
+        clear();
+
         return;
     }
 
     let mut playlist = Playlist::new(items, settings.video, seed());
+
     playlist.resolve(settings.current.as_deref());
 
     let Some(first) = playlist.selected().map(Path::to_owned) else {
         return;
     };
-    let rotate = playlist.should_rotate(true, settings.interval_seconds);
     let outputs = current_outputs();
-    let live = build_live(application, settings, &first, &outputs);
-    let signed = outputs
-        .iter()
-        .map(|(_, output)| output.clone())
-        .collect::<Vec<_>>();
+    let described: Vec<Output> = outputs.iter().map(|(_, output)| output.clone()).collect();
+    let signed = signature(&described);
 
-    LIVE.with(|slot| *slot.borrow_mut() = live);
+    if !reconfigure(settings, &first, &signed, described.len()) {
+        destroy_live();
+        MONITORS.with(|slot| {
+            if let Some((model, handler)) = slot.borrow_mut().take() {
+                model.disconnect(handler);
+            }
+        });
+
+        let live = build_live(application, settings, &first, &outputs);
+
+        LIVE.with(|slot| *slot.borrow_mut() = live);
+    }
+
+    let step = SESSION.with(|slot| slot.borrow().as_ref().map_or(0, |session| session.step));
+    let playlist = Rc::new(RefCell::new(playlist));
+
     SESSION.with(|slot| {
         *slot.borrow_mut() = Some(Session {
             application: application.clone(),
             settings: settings.clone(),
-            playlist: Rc::new(RefCell::new(playlist)),
-            selected: first,
-            outputs: signature(&signed),
+            playlist: Rc::clone(&playlist),
+            selected: first.clone(),
+            outputs: signed,
+            step,
         });
     });
 
     watch_monitors();
 
-    if rotate {
+    if settings.interval_seconds > 0
+        && SESSION.with(|slot| {
+            slot.borrow().as_ref().is_some_and(|session| {
+                session
+                    .playlist
+                    .borrow()
+                    .should_rotate(true, settings.interval_seconds)
+            })
+        })
+    {
         start_rotation(settings);
     }
+
+    schedule_preload(&playlist, settings);
+}
+
+/// Update the surfaces that are already up.  Returns false when there is
+/// nothing that can be reused, and the caller has to build the set again.
+fn reconfigure(settings: &Settings, path: &Path, signed: &str, outputs: usize) -> bool {
+    let Some((previous, shown, step)) = SESSION.with(|slot| {
+        slot.borrow().as_ref().map(|session| {
+            (
+                session.outputs.clone(),
+                session.selected.clone(),
+                session.step,
+            )
+        })
+    }) else {
+        return false;
+    };
+    let surfaces = LIVE.with(|slot| slot.borrow().len());
+
+    if previous != signed || surfaces == 0 || surfaces != outputs {
+        return false;
+    }
+
+    let changed = shown != path;
+    let step = if changed { step.wrapping_add(1) } else { step };
+    let animation = settings.animation_for(step);
+
+    LIVE.with(|slot| {
+        for live in slot.borrow().iter() {
+            live.surface.view.configure(settings);
+
+            if changed {
+                load_into_surface(&live.surface, path, settings, animation);
+            }
+        }
+    });
+
+    // The session's own bookkeeping is finished by `present`, which owns the
+    // playlist it is about to replace; this only carries the step forward.
+    SESSION.with(|slot| {
+        if let Some(session) = slot.borrow_mut().as_mut() {
+            session.step = step;
+        }
+    });
+
+    true
 }
 
 fn current_outputs() -> Vec<(gtk::gdk::Monitor, Output)> {
@@ -225,18 +327,12 @@ fn build_live(
     outputs: &[(gtk::gdk::Monitor, Output)],
 ) -> Vec<LiveSurface> {
     let mut live = Vec::new();
+    let animation = settings.animation_for(0);
 
     if outputs.is_empty() {
         let (window, surface) = create_surface(application, settings, None);
 
-        load_into_surface(
-            &surface,
-            path,
-            settings.animation,
-            settings.animation_ms,
-            settings.video,
-            settings.mute_video,
-        );
+        load_into_surface(&surface, path, settings, animation);
         window.present();
         live.push(LiveSurface { window, surface });
 
@@ -246,14 +342,7 @@ fn build_live(
     for (monitor, _) in outputs {
         let (window, surface) = create_surface(application, settings, Some(monitor));
 
-        load_into_surface(
-            &surface,
-            path,
-            settings.animation,
-            settings.animation_ms,
-            settings.video,
-            settings.mute_video,
-        );
+        load_into_surface(&surface, path, settings, animation);
         window.present();
         live.push(LiveSurface { window, surface });
     }
@@ -265,6 +354,10 @@ fn build_live(
 /// shape the bars and the locker use: rebuilding while the model is still
 /// emitting makes a surface ask it for a monitor that is going away.
 fn watch_monitors() {
+    if MONITORS.with(|slot| slot.borrow().is_some()) {
+        return;
+    }
+
     let Some(display) = gtk::gdk::Display::default() else {
         return;
     };
@@ -324,6 +417,22 @@ fn sync_surfaces() {
     });
 }
 
+fn stop_rotation() {
+    ROTATION.with(|slot| {
+        if let Some(timer) = slot.borrow_mut().take() {
+            crate::remove_source(timer);
+        }
+    });
+}
+
+fn stop_preload() {
+    PRELOAD.with(|slot| {
+        if let Some(source) = slot.borrow_mut().take() {
+            crate::remove_source(source);
+        }
+    });
+}
+
 fn start_rotation(settings: &Settings) {
     let Some(playlist) = SESSION.with(|slot| {
         slot.borrow()
@@ -334,37 +443,76 @@ fn start_rotation(settings: &Settings) {
     };
     let interval = settings.interval_seconds;
     let shuffle = settings.shuffle;
-    let animation = settings.animation;
-    let animation_ms = settings.animation_ms;
-    let video = settings.video;
-    let mute_video = settings.mute_video;
     let timer = glib::timeout_add_seconds_local(interval, move || {
         let next = playlist.borrow_mut().advance(shuffle).map(Path::to_owned);
 
         if let Some(path) = next {
-            SESSION.with(|slot| {
-                if let Some(session) = slot.borrow_mut().as_mut() {
-                    session.selected = path.clone();
-                }
-            });
+            // The session is the source of truth for what is on screen and for
+            // which animation comes next, so a reload mid-run cannot make the
+            // rotation draw with settings that were never presented.
+            let Some((settings, animation)) = SESSION.with(|slot| {
+                let mut slot = slot.borrow_mut();
+                let session = slot.as_mut()?;
+
+                session.step = session.step.wrapping_add(1);
+                session.selected = path.clone();
+
+                Some((
+                    session.settings.clone(),
+                    session.settings.animation_for(session.step),
+                ))
+            }) else {
+                return glib::ControlFlow::Continue;
+            };
+
             LIVE.with(|slot| {
                 for live in slot.borrow().iter() {
-                    load_into_surface(
-                        &live.surface,
-                        &path,
-                        animation,
-                        animation_ms,
-                        video,
-                        mute_video,
-                    );
+                    load_into_surface(&live.surface, &path, &settings, animation);
                 }
             });
+
+            schedule_preload(&playlist, &settings);
         }
 
         glib::ControlFlow::Continue
     });
 
     ROTATION.with(|slot| *slot.borrow_mut() = Some(timer));
+}
+
+/// Decode the picture a rotation is about to show, once the transition that is
+/// running has finished: a wallpaper that is already on screen can afford to
+/// spend a few milliseconds on the next one, and then the rotation itself is
+/// only a texture upload.
+fn schedule_preload(playlist: &Rc<RefCell<Playlist>>, settings: &Settings) {
+    stop_preload();
+
+    if !settings.preload {
+        return;
+    }
+
+    let Some(next) = playlist.borrow().peek_next(settings.shuffle) else {
+        return;
+    };
+
+    // A movie is not decoded by gdk-pixbuf, and starting a decoder early would
+    // paint a second stream on a surface that is still showing the old one.
+    if kind_for_path(&next) == Kind::Video {
+        return;
+    }
+
+    let delay = Duration::from_millis(u64::from(settings.animation_ms) + 750);
+    let source = glib::timeout_add_local_once(delay, move || {
+        PRELOAD.with(|slot| *slot.borrow_mut() = None);
+
+        if CACHE.with(|cache| cache.borrow().holds(&next)) {
+            return;
+        }
+
+        CACHE.with(|cache| cache.borrow_mut().warm(&next));
+    });
+
+    PRELOAD.with(|slot| *slot.borrow_mut() = Some(source));
 }
 
 /// Destroy every background, cleaning up its media first.  A video stream is
@@ -393,6 +541,7 @@ fn cleanup(surface: &Surface) {
         stream.pause();
     }
 
+    surface.loaded.borrow_mut().take();
     surface.view.clear();
 }
 
@@ -402,8 +551,8 @@ fn create_surface(
     monitor: Option<&gtk::gdk::Monitor>,
 ) -> (gtk::ApplicationWindow, Surface) {
     let view = SkylaWallpaperView::new();
-    view.set_fit(settings.fit);
-    view.set_ken_burns(settings.ken_burns);
+
+    view.configure(settings);
     view.set_can_target(false);
 
     let window = gtk::ApplicationWindow::builder()
@@ -467,6 +616,7 @@ fn create_surface(
             view,
             generation: Rc::new(Cell::new(0)),
             media: RefCell::new(None),
+            loaded: RefCell::new(None),
         },
     )
 }
@@ -489,16 +639,13 @@ pub fn surface_size(monitor: Option<&gtk::gdk::Monitor>) -> (i32, i32) {
     (geometry.width().max(1), geometry.height().max(1))
 }
 
-fn load_into_surface(
-    surface: &Surface,
-    path: &Path,
-    animation: Animation,
-    animation_ms: u32,
-    video: bool,
-    mute_video: bool,
-) {
+/// Give one surface a picture: a video stream, a still texture or the first
+/// frame of an animation.
+fn load_into_surface(surface: &Surface, path: &Path, settings: &Settings, animation: Animation) {
     let generation = surface.generation.get().wrapping_add(1);
+
     surface.generation.set(generation);
+    surface.loaded.borrow_mut().replace(path.to_owned());
 
     // Whatever this surface showed before is replaced now; pause it before
     // the new picture or stream takes over.
@@ -506,74 +653,60 @@ fn load_into_surface(
         stream.pause();
     }
 
+    let caption = caption_for(path);
+
     if kind_for_path(path) == Kind::Video {
-        if !video {
+        if !settings.video {
             surface.view.clear();
             return;
         }
 
         let stream = gtk::MediaFile::for_filename(path);
         stream.set_loop(true);
-        stream.set_muted(mute_video);
+        stream.set_muted(settings.mute_video);
         stream.play();
-        surface
-            .view
-            .set_paintable(stream.upcast_ref(), animation, animation_ms);
-        surface.media.borrow_mut().replace(stream.clone().upcast());
+        surface.view.set_paintable(
+            stream.upcast_ref(),
+            animation,
+            settings.animation_ms,
+            Some(caption),
+        );
+        surface.media.borrow_mut().replace(stream.upcast());
 
         return;
     }
 
-    load_image(
-        &surface.view,
-        surface.generation.clone(),
-        generation,
-        path,
-        animation,
-        animation_ms,
-    );
-}
-
-fn load_image(
-    view: &SkylaWallpaperView,
-    generation: Rc<Cell<u64>>,
-    current_generation: u64,
-    path: &Path,
-    animation: Animation,
-    animation_ms: u32,
-) {
-    match gdk_pixbuf::PixbufAnimation::from_file(path) {
-        Ok(animation_object) if animation_object.is_static_image() => {
-            if let Some(pixbuf) = animation_object.static_image() {
-                let texture = gtk::gdk::Texture::for_pixbuf(&pixbuf);
-                view.set_paintable(texture.upcast_ref(), animation, animation_ms);
-                return;
-            }
-        }
-        Ok(animation_object) => {
+    match CACHE.with(|cache| cache.borrow_mut().load(path)) {
+        Ok(Media::Still(texture)) => surface.view.set_paintable(
+            texture.upcast_ref(),
+            animation,
+            settings.animation_ms,
+            Some(caption),
+        ),
+        Ok(Media::Animated(animation_object)) => {
             let iter = animation_object.iter(None);
             let delay = frame_delay(iter.delay_time());
             let pixbuf = iter.pixbuf();
             let texture = gtk::gdk::Texture::for_pixbuf(&pixbuf);
 
-            view.set_paintable(texture.upcast_ref(), animation, animation_ms);
-
-            schedule_frame(iter, view.clone(), generation, current_generation, delay);
-            return;
-        }
-        Err(_) => {}
-    }
-
-    // The animation loader has the final word, but GDK's own loader may know a
-    // format it does not.  Keep the C fallback for SVG and newer formats.
-    match gtk::gdk::Texture::from_filename(path) {
-        Ok(texture) => view.set_paintable(texture.upcast_ref(), animation, animation_ms),
-        Err(error) => {
-            eprintln!(
-                "skyla: cannot decode wallpaper '{}': {error}",
-                path.display()
+            surface.view.set_paintable(
+                texture.upcast_ref(),
+                animation,
+                settings.animation_ms,
+                Some(caption),
             );
-            view.clear();
+
+            schedule_frame(
+                iter,
+                surface.view.clone(),
+                surface.generation.clone(),
+                generation,
+                delay,
+            );
+        }
+        Err(message) => {
+            eprintln!("skyla: {message}");
+            surface.view.clear();
         }
     }
 }
@@ -624,4 +757,70 @@ fn seed() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos() as u64)
         .unwrap_or(0x9e37_79b9_7f4a_7c15)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn output(connector: &str, width: i32, height: i32) -> Output {
+        Output {
+            connector: Some(connector.to_owned()),
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn the_signature_names_every_output_and_its_size() {
+        let outputs = [output("HDMI-A-1", 2560, 1440), output("eDP-1", 1920, 1080)];
+
+        assert_eq!(signature(&outputs), "HDMI-A-1:2560x1440;eDP-1:1920x1080;");
+        assert_eq!(signature(&[]), "");
+    }
+
+    #[test]
+    fn a_missing_connector_is_a_question_mark() {
+        let outputs = [Output {
+            connector: None,
+            width: 800,
+            height: 600,
+        }];
+
+        assert_eq!(signature(&outputs), "?:800x600;");
+    }
+
+    #[test]
+    fn an_unchanged_output_set_keeps_its_surfaces() {
+        let outputs = [output("eDP-1", 1920, 1080)];
+        let signed = signature(&outputs);
+
+        assert!(!needs_rebuild(Some(&signed), &outputs, 1));
+        // A hotplug, a resolution change and a missing surface all rebuild.
+        assert!(needs_rebuild(None, &outputs, 1));
+        assert!(needs_rebuild(Some(&signed), &outputs, 0));
+        assert!(needs_rebuild(
+            Some(&signed),
+            &[output("eDP-1", 1920, 1200)],
+            1
+        ));
+        assert!(needs_rebuild(
+            Some(&signed),
+            &[output("eDP-1", 1920, 1080), output("HDMI-A-1", 2560, 1440)],
+            1
+        ));
+    }
+
+    #[test]
+    fn a_frame_delay_is_at_least_a_fifth_of_a_second() {
+        assert_eq!(frame_delay(None), Duration::from_millis(100));
+        assert_eq!(
+            frame_delay(Some(Duration::from_millis(0))),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            frame_delay(Some(Duration::from_millis(40))),
+            Duration::from_millis(40)
+        );
+    }
 }

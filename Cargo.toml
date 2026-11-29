@@ -1,6 +1,6 @@
 [package]
 name = "skyla"
-version = "0.3.3"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.92"
 license = "MIT"
@@ -38,4 +38,11 @@ tempfile = "3"
 [[test]]
 name = "config"
 path = "tests/config.rs"
+harness = false
+
+# GTK may only be asked to snapshot from the main thread, and libtest's worker
+# threads are not it, so the rendering checks have their own main as well.
+[[test]]
+name = "rendering"
+path = "tests/rendering.rs"
 harness = false
