@@ -5,15 +5,8 @@
 #+language: en
 #+options: toc:nil num:nil
 
-[[https://img.shields.io/badge/release-0.3.3-7c5cff.svg]]
-[[https://img.shields.io/badge/license-MIT-3da639.svg]]
-[[https://img.shields.io/badge/rust-1.92%2B-dea584.svg]]
-[[https://img.shields.io/badge/GTK-4.18%2B-4a90d9.svg]]
-[[https://img.shields.io/badge/guile-3.0-e8b04b.svg]]
-[[https://img.shields.io/badge/wayland-layer--shell-1f6feb.svg]]
-[[https://img.shields.io/badge/guix-guix.scm-f5c518.svg]]
-[[https://img.shields.io/badge/nix-default.nix-5277c3.svg]]
-[[https://img.shields.io/badge/tests-cargo%20test-2ea44f.svg]]
+[[./badges/version-0.3.3.svg]] [[./badges/license-mit.svg]] [[./badges/rust-1.92+.svg]] [[./badges/gtk-4.18+.svg]] [[./badges/guile-3.0.svg]]
+[[./badges/wayland-layer-shell.svg]] [[./badges/guix-guix-scm.svg]] [[./badges/nix-default-nix.svg]] [[./badges/cargo-test.svg]]
 
 #+attr_html: :width 900
 [[file:assets/skyla-banner.png]]
