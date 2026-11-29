@@ -1,0 +1,11 @@
+skyla (0.3.0-1) unstable; urgency=medium
+
+  * Initial packaging.  The package installs the wallpaper engine, the
+    (skyla config) settings language, the README, the NEWS and the licence.
+  * GStreamer is recommended, not required: a still image needs only
+    gdk-pixbuf, and the plugin set is what a video wallpaper adds.
+  * The Debian recipe, the xbps-src template, guix.scm and default.nix stage
+    the tree scripts/install.sh produces, so the Scheme module lands beside the
+    binary's prefix in every install.
+
+ -- Josep Bigorra <jjbigorra@gmail.com>  Sun, 29 Nov 2026 13:22:00 +0100

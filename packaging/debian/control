@@ -1,0 +1,33 @@
+Source: skyla
+Section: x11
+Priority: optional
+Maintainer: Josep Bigorra <jjbigorra@gmail.com>
+Build-Depends: debhelper-compat (= 13),
+               cargo,
+               rustc,
+               pkg-config,
+               libgtk-4-dev,
+               libgtk4-layer-shell-dev,
+               libgdk-pixbuf-2.0-dev,
+               guile-3.0-dev,
+               libwayland-dev,
+               libglib2.0-dev
+Standards-Version: 4.6.2
+Homepage: https://github.com/jjba23/skyla
+Rules-Requires-Root: no
+
+Package: skyla
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, guile-3.0
+Recommends: gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad
+Description: wallpaper engine for Wayland, configured in GNU Guile Scheme
+ Skýla draws the background layer of a Wayland session: one layer-shell surface
+ per output, still images and videos, crossfades between them, a collection that
+ rotates on a schedule, and hotplug handling when a monitor appears.
+ .
+ What to show, when to change it and how to blend it is described in a GNU Guile
+ Scheme settings file that Skýla evaluates itself with libguile, and the command
+ line still overrides the file.  It is a program, not a shell plugin: no daemon,
+ no bus name and no snapshot behind it.  Video wallpapers are decoded through
+ GStreamer, which is recommended rather than required -- a still image needs
+ none of it.

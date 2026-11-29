@@ -1,0 +1,68 @@
+# Skyla -- a standalone wallpaper engine for GTK4 Wayland desktops
+#
+# SPDX-License-Identifier: MIT
+# Copyright © Josep Bigorra <jjbigorra@gmail.com>
+
+# Maintainer: Josep Bigorra <jjbigorra@gmail.com>
+pkgname=skyla
+pkgver=0.3.0
+pkgrel=1
+pkgdesc="Wallpaper engine for Wayland, written in Rust, GTK4 and GNU Guile Scheme"
+arch=('x86_64' 'aarch64')
+url="https://github.com/jjba23/skyla"
+license=('MIT')
+
+depends=(
+  'gdk-pixbuf2'
+  'glib2'
+  'gtk4'
+  'gtk4-layer-shell'
+  'guile'
+  'hicolor-icon-theme'
+  'wayland'
+)
+
+makedepends=(
+  'cargo'
+  'pkgconf'
+  'rust'
+)
+
+# Video wallpapers are decoded by GStreamer, which is a plugin set a user
+# installs rather than something a still image should drag in.
+optdepends=(
+  'gst-plugins-good: video wallpapers'
+  'gst-plugins-bad: video wallpapers in more formats'
+  'gst-libav: video wallpapers in more formats'
+)
+
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+# A tarball cannot carry the checksum of itself: run `updpkgsums' in this
+# directory once the release that ships this PKGBUILD is tagged, and commit what
+# it writes.  SKIP is a placeholder until then, not a policy.
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/$pkgname-$pkgver"
+
+  # `cargo build' fetches crates.io.  A hermetic build vendors the registry
+  # first (cargo vendor, plus a .cargo/config.toml source replacement) and adds
+  # --offline here.
+  cargo build --locked --release --bin skyla
+}
+
+check() {
+  cd "$srcdir/$pkgname-$pkgver"
+
+  # The collection, the rotation clock and the settings language are decided
+  # without a display.
+  cargo test --locked
+}
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+
+  # One installer for every recipe: scripts/install.sh stages the binary, the
+  # (skyla config) settings language, the README, the NEWS and the licence.
+  scripts/install.sh --prefix /usr --destdir "$pkgdir" --no-build
+}

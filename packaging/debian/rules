@@ -1,0 +1,31 @@
+#!/usr/bin/make -f
+# Skýla -- a standalone wallpaper engine for GTK4 Wayland desktops
+#
+# SPDX-License-Identifier: MIT
+# Copyright © Josep Bigorra <jjbigorra@gmail.com>
+#
+# Cargo.toml asks for Rust 1.92 (edition 2024), which is newer than the rustc
+# in bookworm: build this package where cargo and rustc can satisfy
+# rust-version, from backports or from a toolchain installed beside the
+# distribution's own.  `cargo build' fetches crates.io; a hermetic build vendors
+# the registry first (cargo vendor, plus a .cargo/config.toml source
+# replacement) and adds --offline to the three cargo commands below.
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	cargo build --release --locked --bin skyla
+
+override_dh_auto_test:
+	cargo test --locked
+
+# scripts/install.sh stages the binary, the (skyla config) settings language,
+# the documents and the licence -- the same tree the Guix and Nix recipes
+# install, and the reason a home-directory install is found without touching
+# %load-path.
+override_dh_auto_install:
+	scripts/install.sh --prefix=/usr --destdir=$(CURDIR)/debian/skyla --no-build
+
+override_dh_auto_clean:
+	cargo clean
