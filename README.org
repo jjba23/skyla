@@ -5,19 +5,15 @@
 #+language: en
 #+options: toc:nil num:nil
 
-#+begin_export html
-<p align="center">
-  <a href="https://github.com/jjba23/skyla/releases"><img alt="Latest release" src="https://img.shields.io/badge/release-0.3.0-7c5cff?style=flat-square"></a>
-  <a href="https://github.com/jjba23/skyla/blob/trunk/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3da639?style=flat-square"></a>
-  <img alt="Rust 1.92 or newer" src="https://img.shields.io/badge/rust-1.92%2B-dea584?style=flat-square">
-  <img alt="GTK 4.18 or newer" src="https://img.shields.io/badge/GTK-4.18%2B-4a90d9?style=flat-square">
-  <img alt="GNU Guile 3.0" src="https://img.shields.io/badge/guile-3.0-e8b04b?style=flat-square">
-  <img alt="Wayland layer shell" src="https://img.shields.io/badge/wayland-layer--shell-1f6feb?style=flat-square">
-  <a href="https://github.com/jjba23/skyla/blob/trunk/guix.scm"><img alt="Guix package" src="https://img.shields.io/badge/guix-guix.scm-f5c518?style=flat-square"></a>
-  <a href="https://github.com/jjba23/skyla/blob/trunk/default.nix"><img alt="Nix package" src="https://img.shields.io/badge/nix-default.nix-5277c3?style=flat-square"></a>
-  <a href="https://github.com/jjba23/skyla/blob/trunk/tests/config.rs"><img alt="Tests" src="https://img.shields.io/badge/tests-cargo%20test-2ea44f?style=flat-square"></a>
-</p>
-#+end_export
+[[https://img.shields.io/badge/release-0.3.0-7c5cff.svg]]
+[[https://img.shields.io/badge/license-MIT-3da639.svg]]
+[[https://img.shields.io/badge/rust-1.92%2B-dea584.svg]]
+[[https://img.shields.io/badge/GTK-4.18%2B-4a90d9.svg]]
+[[https://img.shields.io/badge/guile-3.0-e8b04b.svg]]
+[[https://img.shields.io/badge/wayland-layer--shell-1f6feb.svg]]
+[[https://img.shields.io/badge/guix-guix.scm-f5c518.svg]]
+[[https://img.shields.io/badge/nix-default.nix-5277c3.svg]]
+[[https://img.shields.io/badge/tests-cargo%20test-2ea44f.svg]]
 
 #+attr_html: :width 900
 [[file:assets/skyla-banner.png]]
