@@ -1,30 +1,116 @@
-# mural
+#+title: Mural
+#+subtitle: a standalone wallpaper engine for GTK4 Wayland desktops
+#+options: toc:nil num:nil
 
-A standalone wallpaper engine for GTK4 Wayland desktops.
+Mural owns the background layer: one layer-shell surface per output, image and
+video wallpapers, crossfades, a rotated collection and per-output hotplug
+handling.  It is a program, not a library host boundary.
 
-Mural owns the background layer: one surface per output, image and video
-wallpapers, crossfades, a rotated collection and per-output hotplug handling.
-It is a program, not a library host boundary.  A shell starts it with
-arguments; it does not link the shell.
+It is configured by its own Scheme file, which it evaluates in-process with
+libguile: a session can start it with nothing but its name, and no shell is
+needed to evaluate a configuration for it.  The command line still works and
+overrides the file.
 
-## Build and run
+* Build and run
 
-```sh
-cargo build --release
-target/release/mural --path "$HOME/Pictures" --interval 900
-```
+Mural needs GNU Guile 3.0 (=guile-3.0.pc=) at build time, because it evaluates
+its own configuration file.
 
-`mural --help` lists the fit, animation, video and rotation options.  A
-`--current` file is shown first.  With no `--path`, Mural uses
-`$XDG_PICTURES_DIR` or `~/Pictures`.
+#+begin_src sh
+  cargo build --release
+  target/release/mural
+#+end_src
 
-## Packaging
+With no configuration Mural shows =$XDG_PICTURES_DIR= or =~/Pictures=, rotating
+every fifteen minutes with a crossfade.  =--config PATH= reads another settings
+file, and every flag still works and overrides the file:
 
-```sh
-nix-build -E 'with import <nixpkgs> {}; callPackage ./default.nix {}'
-guix time-machine --channels=channels.scm -- build -f guix.scm
-```
+#+begin_src sh
+  target/release/mural --path "$HOME/Pictures" --interval 900 --fit cover
+#+end_src
 
-## Licence
+=mural --help= lists the flags.  =mural --print-config= prints the settings the
+program will actually use -- the file, the flags and the defaults together --
+and needs no display.
+
+* Configuring the wallpaper
+
+Mural reads =$XDG_CONFIG_HOME/mural/settings.scm= unless =--config PATH= says
+otherwise.  The file is Scheme, and the language is one module:
+
+#+begin_src scheme
+  (use-modules (mural config))
+
+  (mural!
+   #:paths (list "~/Pictures/Wallpapers" "/usr/share/backgrounds")
+   #:current "~/Pictures/Wallpapers/night.png"
+   #:interval 900
+   #:shuffle? #t
+   #:animation 'crossfade
+   #:animation-duration 1200
+   #:fit 'cover
+   #:ken-burns? #f
+   #:video? #t
+   #:mute-video? #t)
+#+end_src
+
+Every key, with the default a file that omits it keeps:
+
+| Key                    | Default      | Meaning                                                     |
+|------------------------+--------------+-------------------------------------------------------------|
+| =#:paths=              | ='()=        | the wallpaper directories, walked to depth 12; a single path may be given instead of a list; empty means =$XDG_PICTURES_DIR= or =~/Pictures= |
+| =#:current=            | =#f=         | the file to show first, inside or outside the collection; =#f= means the first collected item |
+| =#:interval=           | =900=        | seconds between wallpapers, =0=..=86400=; =0= stops the rotation |
+| =#:shuffle?=           | =#t=         | pick the next wallpaper at random instead of in order        |
+| =#:animation=          | ='crossfade= | =none=, =crossfade=, =fade=, =slide-left=, =slide-right=, =slide-up=, =slide-down= or =zoom= |
+| =#:animation-duration= | =1200=       | transition length in milliseconds, =0=..=10000=               |
+| =#:fit=                | ='cover=     | =cover=, =contain= or =fill=                                  |
+| =#:ken-burns?=         | =#f=         | pan and zoom slowly inside a still image                      |
+| =#:video?=             | =#t=         | allow video wallpapers (=mp4=, =webm=, =mkv=, ...)             |
+| =#:mute-video?=        | =#t=         | play a video wallpaper without sound                          |
+
+- =#f= means "unset": =#:current #f= starts from the collection's first item.
+- A key the language does not know is ignored, so a settings file written for a
+  newer Mural still loads.
+- A leading =~= in a path is the user's home directory.
+- A name may be written as a symbol (='cover=) or as a string (="cover"=).
+- The file is watched: saving it re-reads the wallpaper without a restart.  A
+  file that raises is reported and the wallpaper on screen stays.
+- A missing file is not an error; the defaults above are used.
+
+The command line wins over the file, so an old shell invocation behaves exactly
+as it did: =--path= replaces =#:paths=, =--current= replaces =#:current=, and
+=--interval=, =--shuffle= / =--no-shuffle=, =--animation=,
+=--animation-duration=, =--fit=, =--ken-burns= / =--no-ken-burns=, =--video= /
+=--no-video= and =--mute-video= / =--unmute-video= replace the key of the same
+name.
+
+=MURAL_SCHEME_DIR= names the directory =(mural config)= is read from, for a
+build that is not installed; an installed Mural finds it in
+=$prefix/share/guile/site/3.0=.
+
+* Packaging
+
+#+begin_src sh
+  nix-build -E 'with import <nixpkgs> {}; callPackage ./default.nix {}'
+  guix time-machine --channels=channels.scm -- build -f guix.scm
+#+end_src
+
+Both install the binary and =scheme/mural= as =share/guile/site/3.0/mural=.
+
+* Layout
+
+| Path                     | What lives there                                     |
+|--------------------------+------------------------------------------------------|
+| =src/main.rs=            | the =mural= program: arguments, the settings file, the reload watch, GTK |
+| =src/settings.rs=        | the config path, the Scheme paths, the alist decoder and the defaults |
+| =src/guile.rs=, =src/guile/sys.rs= | the libguile boundary: the runtime and the audited C ABI |
+| =src/surface.rs=         | the layer-shell surfaces, the rotation clock and hotplug |
+| =src/collection.rs=, =src/rotation.rs= | the collection and its playlist              |
+| =src/wallpaper.rs=, =src/wallpaper_view.rs= | the transition policy and the widget     |
+| =scheme/mural/config.scm= | =(mural config)=: =(mural!)= and =(mural-settings)=   |
+| =tests/config.rs=        | the settings language, read without a display        |
+
+* License
 
 MIT.

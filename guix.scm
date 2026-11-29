@@ -12,6 +12,7 @@
               #:prefix license:)
              (gnu packages freedesktop)
              (gnu packages gtk)
+             (gnu packages guile)
              (gnu packages pkg-config))
 
 (define %source-dir
@@ -20,7 +21,7 @@
 (define-public mural
   (package
     (name "mural")
-    (version "0.1.0")
+    (version "0.2.0")
     (source
      (local-file %source-dir
                  #:recursive? #t
@@ -37,19 +38,32 @@
              (when tests?
                (setenv "HOME" (getcwd))
                (setenv "XDG_RUNTIME_DIR" (getcwd))
-               (invoke "cargo" "test" "--locked")))))))
+               (invoke "cargo" "test" "--locked"))))
+         (replace 'install
+           (lambda* (#:key outputs #:allow-other-keys)
+             (let ((out (assoc-ref outputs "out")))
+               (install-file "target/release/mural"
+                             (string-append out "/bin"))
+               (copy-recursively "scheme/mural"
+                                 (string-append out
+                                                "/share/guile/site/3.0/mural"))
+               (install-file "README.org"
+                             (string-append out "/share/doc/mural"))
+               (install-file "LICENSE"
+                             (string-append out "/share/licenses/mural"))))))))
     (native-inputs (list pkg-config))
     (inputs
      (append
       (cargo-inputs-from-lockfile "Cargo.lock")
-      (list gtk gtk4-layer-shell gdk-pixbuf wayland)))
+      (list guile gtk gtk4-layer-shell gdk-pixbuf wayland)))
     (home-page "https://github.com/jjba23/mural")
     (synopsis "Standalone wallpaper engine for GTK4 Wayland desktops")
     (description
      "Mural owns the background layer: one layer-shell surface per output,
 images and videos, crossfades, a rotated collection and hotplug handling.  It
-is a program that takes its settings on the command line, not a library host
-boundary.")
+reads its own Scheme settings with libguile, so a session can start it without
+a shell to evaluate a configuration for it, and the command line still
+overrides the file.")
     (license license:expat)))
 
 mural

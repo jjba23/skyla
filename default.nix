@@ -7,6 +7,7 @@
   lib,
   rustPlatform,
   pkg-config,
+  guile,
   gtk4,
   gtk4-layer-shell,
   gdk-pixbuf,
@@ -15,7 +16,7 @@
 
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "mural";
-  version = "0.1.0";
+  version = "0.2.0";
 
   src = lib.cleanSourceWith {
     src = ./.;
@@ -32,7 +33,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
   cargoLock.lockFile = ./Cargo.lock;
 
   nativeBuildInputs = [ pkg-config ];
-  buildInputs = [ gtk4 gtk4-layer-shell gdk-pixbuf wayland ];
+  # Guile is linked in: the wallpaper evaluates its own Scheme settings.
+  buildInputs = [ guile gtk4 gtk4-layer-shell gdk-pixbuf wayland ];
 
   doCheck = true;
 
@@ -42,6 +44,18 @@ rustPlatform.buildRustPackage (finalAttrs: {
     export XDG_RUNTIME_DIR=$TMPDIR
     cargo test --locked
     runHook postCheck
+  '';
+
+  installPhase = ''
+    runHook preInstall
+
+    install -Dm755 target/release/mural $out/bin/mural
+    install -d $out/share/guile/site/3.0
+    cp -R scheme/mural $out/share/guile/site/3.0/mural
+    install -Dm644 README.org $out/share/doc/mural/README.org
+    install -Dm644 LICENSE $out/share/licenses/mural/LICENSE
+
+    runHook postInstall
   '';
 
   meta = with lib; {

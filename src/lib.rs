@@ -6,9 +6,11 @@
 //! A standalone wallpaper engine.
 //!
 //! Mural owns the background surfaces, the collection, the rotation clock and
-//! the decoder.  Its settings arrive on the command line; a host changes a
-//! setting by starting it with different arguments.  It has no compile-time
-//! dependency on WheLK or any other shell.
+//! the decoder.  It is configured from its own Scheme file, evaluated in this
+//! process by libguile ([`settings`]); the command line still works and
+//! overrides the file.  It has no compile-time dependency on WheLK or any other
+//! shell, and needs no shell to be configured: a session starts it and it reads
+//! `$XDG_CONFIG_HOME/mural/settings.scm` itself.
 
 use std::path::PathBuf;
 
@@ -16,12 +18,17 @@ use gtk::prelude::*;
 use gtk4 as gtk;
 
 pub mod collection;
+pub mod guile;
 pub mod rotation;
+pub mod settings;
 pub mod surface;
 pub mod wallpaper;
 pub mod wallpaper_view;
 
 use wallpaper::{Animation, Fit};
+
+/// The version this build reports, from the manifest that produced it.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// One wallpaper configuration, already normalized to the values the engine
 /// accepts.

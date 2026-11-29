@@ -1,0 +1,74 @@
+#+title: Changelog and News 📰
+#+author: Josep Bigorra
+#+email: jjbigorra@gmail.com
+#+options: toc:nil
+
+All notable changes to mural. Changes are listed per release (tag), and within
+each release under what was added, changed or verified.
+
+This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioning]].
+
+*[Unreleased]
+
+** v0.2.0 (2026-11-29)
+
+*** Added
+
+- *Mural reads its own Scheme configuration.*  The wallpaper no longer needs a
+  shell to evaluate settings for it: =mural --config PATH= evaluates a Scheme
+  file with libguile and draws what it says.  The default is
+  =$XDG_CONFIG_HOME/mural/settings.scm=; a missing file means the defaults
+  (=$XDG_PICTURES_DIR= or =~/Pictures=, fifteen minutes, a crossfade).
+- The language: =(mural config)=, with =(mural! ...)= as the entry point and
+  =(mural-settings)= as the accessor the Rust reader asks for.  The keys are
+  =#:paths=, =#:current=, =#:interval=, =#:shuffle?=, =#:animation=,
+  =#:animation-duration=, =#:fit=, =#:ken-burns?=, =#:video?= and
+  =#:mute-video?=, each with the default the flag of the same name has today.
+  =#f= means "unset", an unknown key is ignored, and a name may be a symbol or
+  a string.  A leading =~= in a path is the home directory.
+- *The file is watched.*  Saving the settings re-reads the wallpaper while the
+  daemon stays resident: a save that only changes the interval, the fit or the
+  transition keeps the picture that is on screen instead of jumping back to the
+  first item of the collection.  A file that raises is reported once and the
+  wallpaper keeps what it has.
+- =--config PATH=, =MURAL_SCHEME_DIR=, and =share/guile/site/3.0/mural=
+  installed beside the binary, for a build that is not installed.
+- =NEWS.org=, this file, and a =Configuration= section in =README.org= that
+  names every key.
+
+*** Changed
+
+- The command line is an override rather than the only source.  =--path=,
+  =--current=, =--interval=, =--shuffle=, =--animation=, =--animation-duration=,
+  =--fit=, =--ken-burns=, =--video= and =--mute-video= set the same value their
+  key sets, and a flag given on the command line wins over the file.  An old
+  shell invocation therefore behaves exactly as before, and a machine with no
+  settings file is configured as it always was.
+- =--print-config= reads the settings file first, so it prints the same values
+  the wallpaper will use, under a comment naming the file it read.  It still
+  needs no display, and a file that raises exits with a failure instead of
+  printing defaults that will not be used.
+- The settings file is read as source and evaluated rather than handed to
+  Scheme's =load=: =load= caches compiled copies per path and can serve a
+  same-second save stale.  Guile's auto-compiler is off for the same reason, so
+  no compiled copy of =(mural config)= is written under =~/.cache/guile= and a
+  first run is quiet on stderr.
+- The program holds its own application, so a collection that is empty (or a
+  settings file that was just emptied) leaves the daemon running and reading
+  saves instead of exiting with nothing to draw.
+
+*** Verified
+
+- =cargo fmt --all=, =cargo clippy --all-targets --offline -- -D warnings= and
+  =cargo test --offline= pass: 9 library tests, 5 program tests and a new
+  =config= test binary (=harness = false=) that reads a complete settings file
+  key by key, checks the defaults a bare =(mural!)= keeps, checks that an
+  unknown key and an unset =#:current= are not errors, and asserts that a broken
+  file is reported and a missing one is not.
+- Headless =mural --print-config --config ...= runs for a complete file, a
+  missing one and a broken one: the first two print the settings the engine will
+  use, the third prints the Scheme exception and exits non-zero.  The =config=
+  test binary runs the program itself for these three cases.
+- Not verified: a live reload on a compositor, and a package build through Nix
+  or Guix.  The watch is the same GIO file monitor the sibling programs use, and
+  the packaging installs the module where =scheme_paths()= looks for it.
