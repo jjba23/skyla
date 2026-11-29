@@ -1,13 +1,13 @@
-// mural -- a wallpaper engine for GTK4 Wayland desktops
+// Skýla -- a standalone wallpaper engine for GTK4 Wayland desktops
 //
 // SPDX-License-Identifier: MIT
 // Copyright © Josep Bigorra <jjbigorra@gmail.com>
 
 //! The wallpaper engine's own Guile runtime.
 //!
-//! Mural is configured by a Scheme program, not by another process: this module
+//! Skýla is configured by a Scheme program, not by another process: this module
 //! starts libguile, evaluates the settings file and reads the alist
-//! `(mural config)` produces.  The boundary has three rules:
+//! `(skyla config)` produces.  The boundary has three rules:
 //!
 //! 1. A [`Guile`] handle is created once, on the main thread, and never moved.
 //! 2. Every `SCM` that survives more than one C call is rooted with
@@ -226,10 +226,10 @@ impl Guile {
     }
 
     /// The settings the loaded configuration describes, as the alist
-    /// `(mural config)` builds.  The caller turns it into [`crate::Settings`].
+    /// `(skyla config)` builds.  The caller turns it into [`crate::Settings`].
     pub fn settings(&self) -> Result<SchemeValue, GuileError> {
         let value = self.catch(|| {
-            let procedure = sys::public_ref(c"mural config", c"mural-settings");
+            let procedure = sys::public_ref(c"skyla config", c"skyla-settings");
 
             Ok(sys::call_0(procedure))
         })?;

@@ -1,58 +1,398 @@
-#+title: Mural
+#+title: Skýla
 #+subtitle: a standalone wallpaper engine for GTK4 Wayland desktops
+#+author: Josep Bigorra
+#+email: jjbigorra@gmail.com
+#+language: en
 #+options: toc:nil num:nil
 
-Mural owns the background layer: one layer-shell surface per output, image and
-video wallpapers, crossfades, a rotated collection and per-output hotplug
-handling.  It is a program, not a library host boundary.
+#+begin_export html
+<p align="center">
+  <a href="https://github.com/jjba23/skyla/releases"><img alt="Latest release" src="https://img.shields.io/badge/release-0.3.0-7c5cff?style=flat-square"></a>
+  <a href="https://github.com/jjba23/skyla/blob/trunk/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3da639?style=flat-square"></a>
+  <img alt="Rust 1.92 or newer" src="https://img.shields.io/badge/rust-1.92%2B-dea584?style=flat-square">
+  <img alt="GTK 4.18 or newer" src="https://img.shields.io/badge/GTK-4.18%2B-4a90d9?style=flat-square">
+  <img alt="GNU Guile 3.0" src="https://img.shields.io/badge/guile-3.0-e8b04b?style=flat-square">
+  <img alt="Wayland layer shell" src="https://img.shields.io/badge/wayland-layer--shell-1f6feb?style=flat-square">
+  <a href="https://github.com/jjba23/skyla/blob/trunk/guix.scm"><img alt="Guix package" src="https://img.shields.io/badge/guix-guix.scm-f5c518?style=flat-square"></a>
+  <a href="https://github.com/jjba23/skyla/blob/trunk/default.nix"><img alt="Nix package" src="https://img.shields.io/badge/nix-default.nix-5277c3?style=flat-square"></a>
+  <a href="https://github.com/jjba23/skyla/blob/trunk/tests/config.rs"><img alt="Tests" src="https://img.shields.io/badge/tests-cargo%20test-2ea44f?style=flat-square"></a>
+</p>
+#+end_export
 
-It is configured by its own Scheme file, which it evaluates in-process with
-libguile: a session can start it with nothing but its name, and no shell is
-needed to evaluate a configuration for it.  The command line still works and
-overrides the file.
+#+attr_html: :width 900
+[[file:assets/skyla-banner.png]]
 
-* Build and run
+* Welcome!
 
-Mural needs GNU Guile 3.0 (=guile-3.0.pc=) at build time, because it evaluates
-its own configuration file.
+**Skýla owns your background.** One layer-shell surface per output, image and
+video wallpapers, crossfades, a rotated collection, per-output hotplug
+handling — and it is configured by its own Scheme file, which it evaluates
+in-process with libguile. A session can start it with nothing but its name, and
+no shell is needed to evaluate a configuration for it. The command line still
+works and overrides the file.
+
+#+begin_quote
+*Skýla* (Icelandic, "to shelter, to cover") is a wallpaper that covers the
+desktop and shelters it from everything that would rather draw there.
+#+end_quote
+
+It is a program, not a library host boundary: no plugin API, no dependency on a
+shell, no D-Bus negotiation to find out what colour the launcher wants today.
+It draws the background, the background is its job, and the job is done in about
+3,200 lines of Rust and a 90-line Scheme module.
+
+MIT licensed · written in Rust 1.92+ · drawn with GTK 4.18+ on Wayland
+layer-shell · configured in GNU Guile 3.0 · packaged for Guix and Nix.
+
+#+toc: headlines 2
+
+* Why Skýla?
+
+Most wallpaper programs are either a plugin inside a desktop shell, or a
+slideshow that lives in a tray icon and forgets your second monitor. Skýla is
+neither:
+
+- **It is a program.** Start it, it owns every output; stop it, you get the old
+  background back. Nothing else needs to know it exists.
+- **It is configured in a real language.** Your settings file is Scheme, not
+  JSON with comments. Put a function in it. Loop. Read an environment variable.
+  Comment a wallpaper out for a week and put it back by deleting a =;;=.
+- **It reloads while it runs.** Save the file and the wallpaper follows — the
+  picture that is on screen stays on screen unless the new configuration
+  actually asks for a different one.
+- **It degrades politely.** A missing settings file is not an error. A key from
+  a newer Skýla is not an error. A file that raises is reported once and the
+  wallpaper you already have keeps drawing.
+
+* Features
+
+**Backgrounds**
+- One =wlr-layer-shell= surface per output, on the background layer, with an
+  empty input region — clicks pass straight through to your desktop.
+- Images: =png=, =jpg=/=jpeg=, =webp=, =avif=, =gif=, =bmp=, =tif=/=tiff= and
+  =svg=. Animated GIFs keep animating, at a sane frame rate.
+- Videos: =mp4=, =webm=, =mkv=, =mov=, =m4v=, =ogv=, =avi=, =mpg= and =mpeg=,
+  muted by default, looping forever.
+- Fit: =cover=, =contain= or =fill=, with the picture centred in the output.
+
+**Rotation**
+- A collection built by walking your directories twelve levels deep, skipping
+  hidden entries, refusing to follow directory symlinks, accepting file
+  symlinks that resolve to a real file.
+- Sequential or shuffled order, with a shuffle that never repeats the picture
+  already on screen.
+- An interval of your choosing, from a second to a day, or =0= to stop the clock
+  and keep the picture you like.
+
+**Transitions**
+- Eight of them: =none=, =crossfade=, =fade=, =slide-left=, =slide-right=,
+  =slide-up=, =slide-down= and =zoom=, from instant to ten seconds, eased at
+  both ends so nothing kicks.
+- Optional Ken Burns: a slow breath in and out of the fitted picture, six
+  percent over a minute, so a still image never looks frozen.
+
+**Everything else**
+- Hotplug handling: a monitor appears, disappears or changes resolution and the
+  surface set is rebuilt once the monitor model settles — old decoders paused
+  first, so nothing panics behind a destroyed window.
+- The settings file is watched. Saving it re-reads the wallpaper in place: no
+  restart, no wrapper script, no =pkill=.
+- =skyla --print-config= prints exactly what the engine will use, and needs no
+  display at all — perfect for a headless check or a bug report.
+- No shell required: no WheLK, no ags, no eww, no D-Bus name to own.
+
+* Requirements
+
+| Requirement        | Why                                                             |
+|--------------------+-----------------------------------------------------------------|
+| Linux + Wayland    | the background is a layer-shell surface                          |
+| A layer-shell compositor | =sway=, =Hyprland=, =niri=, =river=, =wayfire=, … (GNOME and KDE do not implement it) |
+| GTK 4.18 or newer  | the toolkit that draws the surfaces                              |
+| =gtk4-layer-shell= | the protocol binding that puts a window on the background layer  |
+| =gdk-pixbuf=       | image and animated-image decoding                                |
+| GNU Guile 3.0      | /build/ dependency: =guile-3.0.pc=, because Skýla evaluates its own settings file |
+| GStreamer plugins  | only for video wallpapers (=gst-plugins-good=, =gst-plugins-bad=, ...) |
+| Rust 1.92+         | to build from source (edition 2024)                              |
+
+Everything except the compositor and the GStreamer plugins is pulled in by the
+Guix and Nix recipes, so packaging users do not need to read that table twice.
+
+* Installation
+
+** From source
 
 #+begin_src sh
-  cargo build --release
-  target/release/mural
+git clone https://github.com/jjba23/skyla.git
+cd skyla
+cargo build --release
+./target/release/skyla
 #+end_src
 
-With no configuration Mural shows =$XDG_PICTURES_DIR= or =~/Pictures=, rotating
-every fifteen minutes with a crossfade.  =--config PATH= reads another settings
-file, and every flag still works and overrides the file:
+The build needs GNU Guile's development files: the settings language is a Scheme
+module, and Skýla links libguile to evaluate it in-process.
 
 #+begin_src sh
-  target/release/mural --path "$HOME/Pictures" --interval 900 --fit cover
+# Debian / Ubuntu
+sudo apt install libguile-3.0-dev libgtk-4-dev libgtk4-layer-shell-dev \
+                 libgdk-pixbuf-2.0-dev
+
+# Fedora
+sudo dnf install guile30-devel gtk4-devel gtk4-layer-shell-devel \
+                 gdk-pixbuf2-devel
+
+# Arch
+sudo pacman -S guile gtk4 gtk4-layer-shell gdk-pixbuf2
 #+end_src
 
-=mural --help= lists the flags.  =mural --print-config= prints the settings the
-program will actually use -- the file, the flags and the defaults together --
-and needs no display.
+If =cargo= stops with
 
-* Configuring the wallpaper
+#+begin_src text
+skyla needs GNU Guile 3.0 development files (guile-3.0.pc)
+#+end_src
 
-Mural reads =$XDG_CONFIG_HOME/mural/settings.scm= unless =--config PATH= says
-otherwise.  The file is Scheme, and the language is one module:
+then =pkg-config= cannot see Guile; install the =-dev= package above, or point
+=PKG_CONFIG_PATH= at the directory that holds =guile-3.0.pc=.
+
+Install it where your session will find it:
+
+#+begin_src sh
+install -Dm755 target/release/skyla ~/.local/bin/skyla
+# and, so (use-modules (skyla config)) is found by an installed build:
+sudo cp -r scheme/skyla /usr/share/guile/site/3.0/skyla
+#+end_src
+
+A development build in its own checkout finds =scheme/= by itself
+(=SKYLA_SCHEME_DIR= overrides that), so trying it out needs no installation at
+all.
+
+** Guix
+
+Build the package from the checkout, with the channel set the repository pins:
+
+#+begin_src sh
+guix time-machine --channels=channels.scm -- build -f guix.scm
+#+end_src
+
+Or install it into your profile in one step, instead of building it once:
+
+#+begin_src sh
+guix time-machine --channels=channels.scm -- package -f guix.scm
+#+end_src
+
+=manifest.scm= in this repository is the *development* environment — Rust,
+Guile, GTK and friends — not the program:
+
+#+begin_src sh
+guix shell -m manifest.scm
+#+end_src
+
+** Nix
+
+#+begin_src sh
+nix-build -E 'with import <nixpkgs> {}; callPackage ./default.nix {}'
+./result/bin/skyla
+#+end_src
+
+With flakes, =default.nix= is an ordinary =callPackage=-able expression, so
+=nix run= works from any wrapper that calls it.
+
+** What the packages install
+
+#+begin_src text
+$prefix/bin/skyla
+$prefix/share/guile/site/3.0/skyla/config.scm
+$prefix/share/doc/skyla/README.org
+$prefix/share/doc/skyla/NEWS.org
+$prefix/share/licenses/skyla/LICENSE
+#+end_src
+
+The Scheme module is installed next to the binary on purpose: Skýla looks for
+=(skyla config)= in =$prefix/share/guile/site/3.0= before =/usr/share=, so an
+installation in your home directory is found without touching =%load-path=.
+
+* Quick start: sixty seconds to a new background
+
+** 1. Give Skýla some pictures
+
+Nothing configured? Skýla shows =$XDG_PICTURES_DIR= (or =~/Pictures=) and
+rotates every fifteen minutes with a crossfade. If that directory has pictures
+in it, you are already done:
+
+#+begin_src sh
+skyla
+#+end_src
+
+** 2. Or say exactly what you want
+
+Write =~/.config/skyla/settings.scm= — the file Skýla reads when no =--config=
+says otherwise:
 
 #+begin_src scheme
-  (use-modules (mural config))
+(use-modules (skyla config))
 
-  (mural!
-   #:paths (list "~/Pictures/Wallpapers" "/usr/share/backgrounds")
-   #:current "~/Pictures/Wallpapers/night.png"
-   #:interval 900
-   #:shuffle? #t
-   #:animation 'crossfade
-   #:animation-duration 1200
-   #:fit 'cover
-   #:ken-burns? #f
-   #:video? #t
-   #:mute-video? #t)
+(skyla!
+ #:paths "~/Pictures/Wallpapers"   ; one directory is a list of one
+ #:interval 600                    ; ten minutes
+ #:shuffle? #t
+ #:animation 'crossfade
+ #:fit 'cover)
 #+end_src
+
+** 3. Check before you commit to it
+
+=--print-config= resolves the file, the flags and the defaults into the single
+set of values the engine will really use, and needs no display:
+
+#+begin_src sh
+$ skyla --print-config
+/* skyla 0.2.0: /home/you/.config/skyla/settings.scm */
+Settings {
+    enabled: true,
+    paths: [
+        "/home/you/Pictures/Wallpapers",
+    ],
+    interval_seconds: 600,
+    shuffle: true,
+    animation: Crossfade,
+    animation_ms: 1200,
+    fit: Cover,
+    ken_burns: false,
+    video: true,
+    mute_video: true,
+    current: None,
+}
+#+end_src
+
+** 4. Start it, then edit it while it runs
+
+#+begin_src sh
+skyla &
+#+end_src
+
+Now change =#:interval= to =60= and save. The wallpaper re-reads the file, and
+because only the clock changed, the picture on screen stays where it is. Change
+=#:current= instead, and it crossfades to the picture you named.
+
+* Running Skýla at login
+
+Skýla is a foreground process: your session starts it, your session stops it.
+That is the whole supervision story, so a line in the compositor's config is
+enough.
+
+#+begin_src conf
+# Sway (~/.config/sway/config)
+exec skyla
+
+# Hyprland (~/.config/hypr/hyprland.conf)
+exec-once = skyla
+
+# niri (~/.config/niri/config.kdl)
+spawn-at-startup "skyla"
+#+end_src
+
+If you would rather have the session manager own it, a user unit does the same
+job with restart-on-failure:
+
+#+begin_src conf
+# ~/.config/systemd/user/skyla.service
+[Unit]
+Description=Skýla wallpaper engine
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/skyla
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target
+#+end_src
+
+#+begin_src sh
+systemctl --user daemon-reload
+systemctl --user enable --now skyla.service
+#+end_src
+
+* The command line
+
+=skyla --help= lists the flags. Every flag happens to be named after the
+settings key it overrides, which is the point: a shell invocation is a settings
+file with worse syntax, and it wins over the file.
+
+#+begin_src text
+skyla -- a standalone wallpaper engine for GTK4 Wayland desktops
+
+Usage: skyla [OPTIONS]
+
+  --config PATH             Read this Scheme settings file
+                            (default: $XDG_CONFIG_HOME/skyla/settings.scm)
+  --path DIR                Add a wallpaper directory (repeatable)
+  --current FILE            Start with FILE
+  --interval SECONDS        Rotation interval, 0 disables it (default 900)
+  --shuffle / --no-shuffle  Shuffle the rotation (default on)
+  --animation NAME          none, crossfade, fade, slide-left, slide-right,
+                            slide-up, slide-down or zoom
+  --animation-duration MS   Transition length, 0..10000 (default 1200)
+  --fit NAME                cover, contain or fill
+  --ken-burns / --no-ken-burns
+  --video / --no-video      Allow video wallpapers (default on)
+  --mute-video / --unmute-video
+  --print-config            Print the normalized configuration and exit
+  -h, --help                Show this help
+  -V, --version             Show the version
+#+end_src
+
+A quick tour:
+
+#+begin_src sh
+# One directory, five minutes, fill the screen, no video
+skyla --path "$HOME/Pictures" --interval 300 --fit cover --no-video
+
+# Two directories, always in order, one-hour slides
+skyla --path ~/Pictures/Wallpapers --path /usr/share/backgrounds \
+      --no-shuffle --interval 3600
+
+# Start on a specific picture, keep it there, drift the view slowly
+skyla --current ~/Pictures/night.png --interval 0 --ken-burns
+
+# Read another file, and still override one key from the shell
+skyla --config ~/work.scm --animation slide-left --animation-duration 800
+#+end_src
+
+=--print-config= reads the settings file first, so it prints the same values
+the wallpaper will use, under a comment naming the file it read. A file that
+raises exits with a failure instead of printing defaults that will not be used.
+
+* Configuration
+
+** Where the file lives
+
+| Situation                    | File read                                          |
+|------------------------------+----------------------------------------------------|
+| nothing special              | =$XDG_CONFIG_HOME/skyla/settings.scm=              |
+| =XDG_CONFIG_HOME= unset      | =~/.config/skyla/settings.scm=                     |
+| =--config PATH= given        | =PATH=                                             |
+| the file does not exist      | the defaults: =$XDG_PICTURES_DIR= or =~/Pictures=, 900 s, crossfade |
+
+** A complete example
+
+#+begin_src scheme
+(use-modules (skyla config))
+
+(skyla!
+ #:paths (list "~/Pictures/Wallpapers" "/usr/share/backgrounds")
+ #:current "~/Pictures/Wallpapers/night.png"
+ #:interval 900
+ #:shuffle? #t
+ #:animation 'crossfade
+ #:animation-duration 1200
+ #:fit 'cover
+ #:ken-burns? #f
+ #:video? #t
+ #:mute-video? #t)
+#+end_src
+
+** Every key
 
 Every key, with the default a file that omits it keeps:
 
@@ -60,57 +400,342 @@ Every key, with the default a file that omits it keeps:
 |------------------------+--------------+-------------------------------------------------------------|
 | =#:paths=              | ='()=        | the wallpaper directories, walked to depth 12; a single path may be given instead of a list; empty means =$XDG_PICTURES_DIR= or =~/Pictures= |
 | =#:current=            | =#f=         | the file to show first, inside or outside the collection; =#f= means the first collected item |
-| =#:interval=           | =900=        | seconds between wallpapers, =0=..=86400=; =0= stops the rotation |
+| =#:interval=           | =900=        | seconds between wallpapers, =0= to =86400=; =0= stops the rotation |
 | =#:shuffle?=           | =#t=         | pick the next wallpaper at random instead of in order        |
 | =#:animation=          | ='crossfade= | =none=, =crossfade=, =fade=, =slide-left=, =slide-right=, =slide-up=, =slide-down= or =zoom= |
-| =#:animation-duration= | =1200=       | transition length in milliseconds, =0=..=10000=               |
+| =#:animation-duration= | =1200=       | transition length in milliseconds, =0= to =10000=               |
 | =#:fit=                | ='cover=     | =cover=, =contain= or =fill=                                  |
 | =#:ken-burns?=         | =#f=         | pan and zoom slowly inside a still image                      |
 | =#:video?=             | =#t=         | allow video wallpapers (=mp4=, =webm=, =mkv=, ...)             |
 | =#:mute-video?=        | =#t=         | play a video wallpaper without sound                          |
 
+The same table as flags, for the shell:
+
+| Key                    | Flag                                   |
+|------------------------+----------------------------------------|
+| =#:paths=              | =--path DIR= (repeatable)              |
+| =#:current=            | =--current FILE=                       |
+| =#:interval=           | =--interval SECONDS=                   |
+| =#:shuffle?=           | =--shuffle= / =--no-shuffle=           |
+| =#:animation=          | =--animation NAME=                     |
+| =#:animation-duration= | =--animation-duration MS=              |
+| =#:fit=                | =--fit NAME=                           |
+| =#:ken-burns?=         | =--ken-burns= / =--no-ken-burns=       |
+| =#:video?=             | =--video= / =--no-video=               |
+| =#:mute-video?=        | =--mute-video= / =--unmute-video=      |
+
+** How the file is read
+
 - =#f= means "unset": =#:current #f= starts from the collection's first item.
 - A key the language does not know is ignored, so a settings file written for a
-  newer Mural still loads.
-- A leading =~= in a path is the user's home directory.
+  newer Skýla still loads.
+- A leading =~= in a path is the user's home directory. No shell expands it, and
+  none is needed.
 - A name may be written as a symbol (='cover=) or as a string (="cover"=).
-- The file is watched: saving it re-reads the wallpaper without a restart.  A
+- A value of the wrong type leaves that setting at its default, rather than
+  refusing the whole file.
+- The file is watched: saving it re-reads the wallpaper without a restart. A
   file that raises is reported and the wallpaper on screen stays.
 - A missing file is not an error; the defaults above are used.
+- The command line wins over the file, key by key. An old shell invocation
+  therefore behaves exactly as it did.
 
-The command line wins over the file, so an old shell invocation behaves exactly
-as it did: =--path= replaces =#:paths=, =--current= replaces =#:current=, and
-=--interval=, =--shuffle= / =--no-shuffle=, =--animation=,
-=--animation-duration=, =--fit=, =--ken-burns= / =--no-ken-burns=, =--video= /
-=--no-video= and =--mute-video= / =--unmute-video= replace the key of the same
-name.
+** The file is a Scheme program, not a settings format
 
-=MURAL_SCHEME_DIR= names the directory =(mural config)= is read from, for a
-build that is not installed; an installed Mural finds it in
-=$prefix/share/guile/site/3.0=.
+The language is one module, =(skyla config)=, and it exports two things:
+=(skyla!)=, which records the wallpaper a configuration asks for, and
+=(skyla-settings)=, the alist accessor Skýla's Rust side asks for. That is the
+entire contract — so the rest of the file is Scheme, and you may use it:
+
+#+begin_src scheme
+(use-modules (skyla config)
+             (srfi srfi-1))
+
+;; The evenings I like best, kept as a list so the file says what it means.
+(define evenings '("dusk.png" "night.png"))
+
+(skyla!
+ #:paths (list "~/Pictures/Wallpapers")
+ #:current (string-append "~/Pictures/Wallpapers/" (last evenings))
+ #:interval (* 30 60)
+ #:animation 'zoom
+ #:fit 'cover)
+#+end_src
+
+That file resolves to an 1800-second rotation starting on =night.png= — check it
+without a display with =skyla --print-config --config that-file.scm=.
+
+Because the file is read as source and evaluated on every save, the whole file
+is a fresh program each time: no compiled copy is cached in =~/.cache/guile=,
+and a second save inside the same second cannot be served stale.
+
+** Environment variables
+
+| Variable            | Effect                                                              |
+|---------------------+---------------------------------------------------------------------|
+| =SKYLA_SCHEME_DIR=  | the directory =(skyla config)= is read from, for a build that is not installed |
+| =XDG_CONFIG_HOME=   | where =skyla/settings.scm= is looked for (default =~/.config=)        |
+| =XDG_PICTURES_DIR=  | the collection a bare =skyla= shows (default =~/Pictures=)           |
+| =HOME=              | expands a leading =~= in paths, and supplies the two defaults above  |
+
+=MURAL_SCHEME_DIR= and =~/.config/mural/= belonged to the program's previous
+name; see [[file:NEWS.org][=NEWS.org=]] for the rename.
+
+** Search order for the Scheme module
+
+Most people never think about this; the note is here for packagers and for
+people running Skýla straight out of a checkout. The first directory that exists
+wins:
+
+1. =$SKYLA_SCHEME_DIR=, when set;
+2. =$prefix/share/guile/site/3.0= beside the executable, then its parent
+   (=/usr/local/bin/skyla= finds =/usr/local/share/guile/site/3.0=);
+3. the checkout's own =scheme/= directory, in a development build only;
+4. =/usr/share/guile/site/3.0=.
+
+The working directory is never a candidate: a packaged wallpaper must not load
+whatever happens to sit beside the caller.
+
+* How it works
+
+Skýla is four decisions and a bridge.
+
+** The surfaces
+
+An =ApplicationWindow= per output, put on the background layer with
+=gtk4-layer-shell=, anchored to all four edges and given the output's own
+geometry. A layer client has to ask for a size — a GTK window does not take one
+from the compositor's configure, and an anchored surface without a size is only
+as large as its content, which is how a wallpaper ends up painted in one corner
+of the screen.
+
+Each surface has its input region cleared on realise and again on map: a
+background layer surface takes otherwise-unclaimed pointer input by default,
+which would swallow the right click meant for the desktop surface above it. No
+handlers, no menus, no surprise.
+
+The outputs are signed as =CONNECTOR:WxH;= in model order. A hotplug or a
+resolution change schedules one idle, and a changed signature rebuilds every
+surface — no diffing, the same decision the C engine made — after pausing each
+surface's media and bumping its generation, so a removed output cannot leave a
+decoder running behind a destroyed window.
+
+Without layer-shell (X11, Broadway, GNOME) the same widget tree runs in an
+ordinary 960×540 window. That is a development and smoke-test path, not a
+desktop background.
+
+** The collection
+
+Configured roots are walked to depth 12. Hidden entries are skipped. Directory
+symlinks are not followed, because a self-referential link must not loop; file
+symlinks are accepted when they resolve to a regular file. Videos obey
+=#:video?=. The file named by =#:current= may live outside every root. Items are
+deduplicated by path and sorted, so a collection looks the same on every
+machine.
+
+** The clock
+
+A playlist keeps the collection, the selected item and the shuffle state. It
+advances sequentially, wrapping around, or through a caller-owned xorshift
+state that never returns the picture already on screen. Rotation needs an
+enabled engine, a positive interval, at least two files and a selection — the
+guard the C engine had, so a deleted current file cannot stop the clock: the
+next tick simply advances to the next collected item.
+
+** The transition
+
+The view holds two paintables and a progress value. Animation policy — fit
+geometry, offsets, opacity, zoom, easing — is plain arithmetic in
+=src/wallpaper.rs= with no GTK in it, which is why it can be tested without a
+compositor. The widget only applies the result to a snapshot. A zero duration,
+=Animation::None= or the very first picture draws without a transition, and
+Ken Burns keeps one slow breath going while a still image sits still.
+
+** The Guile bridge
+
+=src/guile.rs= starts libguile once, on the main thread, and reads one alist.
+Three rules keep the boundary honest:
+
+1. a =Guile= handle is created once, on the main thread, and never moved
+   (Guile is global and thread-affine);
+2. every =SCM= that survives more than one C call is rooted with
+   =scm_gc_protect_object=, and values become owned Rust data immediately;
+3. a Scheme exception is caught at the boundary, turned into a Rust =Result=,
+   and never unwinds through GTK.
+
+The =extern "C"= declarations live in =src/guile/sys.rs= behind safe functions,
+so the C ABI stays in one reviewable place rather than scattered through the
+program.
+
+* Troubleshooting
+
+| What you see                                                     | What it means                                                                 |
+|------------------------------------------------------------------+-------------------------------------------------------------------------------|
+| A plain 960×540 window instead of a background                    | the compositor has no =wlr-layer-shell= support; try sway, Hyprland, niri, river or wayfire |
+| Nothing at all, and =skyla: wallpaper is enabled but no supported files were found in ...= | the paths hold no image or video Skýla recognises (hidden files and unknown extensions are skipped) |
+| The process is alive but the screen shows the old background     | the collection is empty; Skýla stays resident so the next save of the settings file is read |
+| =skyla: cannot watch ...; a save needs a restart=                | the file monitor could not be created for that path; restart after saving       |
+| A save seems to do nothing                                       | a reload keeps the picture on screen unless =#:current= names another one; a changed interval shows at the next rotation |
+| =skyla: Scheme raised an exception: ...=                          | the settings file does not evaluate; the wallpaper keeps what it has            |
+| Videos are black or silent                                       | GStreamer plugins for the codec are missing; install =gst-plugins-good= and =gst-plugins-bad= |
+| Build stops at =guile-3.0.pc=                                    | install Guile's development package, or fix =PKG_CONFIG_PATH=                   |
+| =--print-config= shows defaults even though a file exists         | the file is not at =$XDG_CONFIG_HOME/skyla/settings.scm=; pass =--config PATH=   |
+| =error[E0554]= or an edition-2024 complaint                       | the toolchain is older than Rust 1.92                                          |
+
+Still stuck? Run =skyla --print-config= and attach it to the report — it names
+the settings file it read and every value the engine decided on. It also works
+over SSH and without a display.
 
 * Packaging
 
+Both recipes install the binary and =scheme/skyla= as
+=share/guile/site/3.0/skyla=, plus the documentation and the licence:
+
 #+begin_src sh
-  nix-build -E 'with import <nixpkgs> {}; callPackage ./default.nix {}'
-  guix time-machine --channels=channels.scm -- build -f guix.scm
+nix-build -E 'with import <nixpkgs> {}; callPackage ./default.nix {}'
+guix time-machine --channels=channels.scm -- build -f guix.scm
 #+end_src
 
-Both install the binary and =scheme/mural= as =share/guile/site/3.0/mural=.
+A release has to agree in =Cargo.toml= and =default.nix=. That agreement is
+checkable, and publishing goes through one script:
 
-* Layout
+#+begin_src sh
+scripts/release.sh check       # do the two manifests agree?
+scripts/release.sh set-version 0.3.0
+scripts/release.sh verify      # fmt, clippy, tests
+scripts/release.sh publish     # tag, tarball, checksum, GitHub release
+#+end_src
+
+* Project layout
 
 | Path                     | What lives there                                     |
 |--------------------------+------------------------------------------------------|
-| =src/main.rs=            | the =mural= program: arguments, the settings file, the reload watch, GTK |
+| =src/main.rs=            | the =skyla= program: arguments, the settings file, the reload watch, GTK |
 | =src/settings.rs=        | the config path, the Scheme paths, the alist decoder and the defaults |
 | =src/guile.rs=, =src/guile/sys.rs= | the libguile boundary: the runtime and the audited C ABI |
 | =src/surface.rs=         | the layer-shell surfaces, the rotation clock and hotplug |
 | =src/collection.rs=, =src/rotation.rs= | the collection and its playlist              |
 | =src/wallpaper.rs=, =src/wallpaper_view.rs= | the transition policy and the widget     |
-| =scheme/mural/config.scm= | =(mural config)=: =(mural!)= and =(mural-settings)=   |
+| =scheme/skyla/config.scm= | =(skyla config)=: =(skyla!)= and =(skyla-settings)=   |
 | =tests/config.rs=        | the settings language, read without a display        |
+| =assets/=                | the logo and the banner, as hand-written SVG and PNG |
+| =default.nix=, =guix.scm=, =manifest.scm=, =channels.scm= | the Nix recipe, the Guix recipe, the development shell, the pinned Guix channels |
+| =NEWS.org=               | what changed, in which release                       |
+
+* Development
+
+#+begin_src sh
+cargo fmt --all                                        # keep the diff quiet
+cargo clippy --all-targets --locked -- -D warnings     # no warnings, at all
+cargo test --locked                                    # 9 library, 5 program, 1 config
+#+end_src
+
+=scripts/release.sh verify= runs all three in the order a release uses them.
+
+The test suites:
+
+- *9 library tests* — the settings decoder, the Scheme literal escaping, the
+  path rules, the Scheme value descriptions.
+- *5 program tests* — argument parsing, overrides, and the rule that a flag
+  beats the file while the file beats the defaults.
+- *one =config= test binary* (=harness = false=) — it reads a complete settings
+  file key by key, checks the defaults a bare =(skyla!)= keeps, checks that an
+  unknown key and an unset =#:current= are not errors, asserts that a broken
+  file is reported and a missing one is not — and then runs =skyla
+  --print-config= itself to prove all of it headless. It has its own =main=
+  because Guile is global and thread-affine, and libtest's worker threads are
+  precisely what a thread-affine runtime cannot be handed to.
+
+There is no display needed for any of it. What a test cannot prove is a live
+compositor: hotplug, a real save-and-reload, a video decoding — those are
+verified by hand on a Wayland session and noted in =NEWS.org= when a release
+does it.
+
+* Contributing
+
+Contributions are welcome, and the project is small enough that a first patch
+can be a real one. Here is how to make it easy on both ends:
+
+** Reporting a bug
+
+Open an issue at https://github.com/jjba23/skyla/issues and say what you
+expected, what happened, and what =skyla --print-config= printed. If the
+settings file is part of the story, paste the part that matters — it is a small
+file and it is usually where the answer is.
+
+** Sending a change
+
+#+begin_src sh
+git clone https://github.com/jjba23/skyla.git
+cd skyla
+cargo fmt --all
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+git diff                                    # read it once more
+git commit -s                               # signed-off, one idea per commit
+#+end_src
+
+Then open a pull request against =trunk=. Tell us what you verified and what
+you could not: a patch tested on sway with two outputs is worth more than one
+that is "probably fine", and a patch that says "untested on a live compositor"
+is still worth sending.
+
+** Worth knowing before you start
+
+- The Rust and the Scheme are one program. A settings key touches
+  =scheme/skyla/config.scm= (the default and the alist entry), =src/settings.rs=
+  (the decode and the bounds), and =tests/config.rs= (the proof).
+- A new flag is an override, not a second source of truth: add it to
+  =Overrides= in =src/main.rs= so the file and the shell cannot disagree.
+- Animation and geometry arithmetic belongs in =src/wallpaper.rs=, where it can
+  be tested without a compositor; =src/wallpaper_view.rs= should stay a widget
+  that knows how to draw a decision, not how to make one.
+- =NEWS.org= gets the entry as part of the change. "Verified" and "not
+  verified" are both useful lines in it.
+- The README is Org and the assets are hand-written SVG in =assets/=; both are
+  edited as text, and both render from a clean checkout.
+
+** Ways to help that are not code
+
+Try it on a compositor nobody has tried yet and say what happened. Translate the
+README. Draw a better logo — the current one is
+[[file:assets/skyla-logo.svg][=assets/skyla-logo.svg=]], drawn in a text editor by someone who is not a
+designer, and the project would be delighted to be shown a nicer one. Report a
+settings file that is legal Scheme but a confusing configuration. Give the
+documentation a fresh pair of eyes.
+
+* Changelog
+
+Every release, what was added, changed and verified, is in [[file:NEWS.org][=NEWS.org=]]. The
+project follows [[https://semver.org/spec/v2.0.0.html][Semantic Versioning]].
+
+* Credits
+
+- The wallpaper engine began life inside
+  [[https://github.com/jjba23/whelk][WheLK]] and grew up into a program of its own; several comments in the source
+  still name the C functions a module replaces, which is a record of that
+  lineage rather than a leftover.
+- [[https://gtk.org/][GTK]] draws the surfaces;
+  [[https://gitlab.gnome.org/wroyca/gtk4-layer-shell][gtk4-layer-shell]] puts them where a wallpaper belongs;
+  [[https://www.gnu.org/software/guile/][GNU Guile]] evaluates the settings file;
+  [[https://gdk-pixbuf.gnome.org/][gdk-pixbuf]] decodes the pictures.
+- The logo and banner are original SVG, MIT licensed like everything else.
 
 * License
 
-MIT.
+MIT. See [[file:LICENSE][=LICENSE=]] for the exact text.
+
+#+begin_quote
+Copyright © 2026 Josep Bigorra <jjbigorra@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions: the above copyright notice and this
+permission notice shall be included in all copies or substantial portions of the
+Software. The software is provided "as is", without warranty of any kind.
+#+end_quote
+
+Made with care for quiet desktops.

@@ -1,4 +1,4 @@
-;; mural -- a wallpaper engine for GTK4 Wayland desktops
+;; Skýla -- a standalone wallpaper engine for GTK4 Wayland desktops
 ;;
 ;; SPDX-License-Identifier: MIT
 ;; Copyright © Josep Bigorra <jjbigorra@gmail.com>
@@ -9,9 +9,9 @@
 ;; evaluate one for it.  A settings file is Scheme that imports this module and
 ;; says what the wallpaper is:
 ;;
-;;   (use-modules (mural config))
+;;   (use-modules (skyla config))
 ;;
-;;   (mural!
+;;   (skyla!
 ;;    #:paths (list "~/Pictures/Wallpapers" "/usr/share/backgrounds")
 ;;    #:interval 900
 ;;    #:shuffle? #t
@@ -26,9 +26,9 @@
 ;; settings file that omits one gets today's behaviour.  `#f` means "unset" for
 ;; a value that may be absent, and a key this page does not know is ignored
 ;; rather than refused.
-(define-module (mural config)
-  #:export (mural!
-            mural-settings))
+(define-module (skyla config)
+  #:export (skyla!
+            skyla-settings))
 
 ;; The settings this configuration describes, as the alist the Rust side
 ;; decodes.  `#f` until a settings file has said anything.
@@ -54,7 +54,7 @@
         (else '())))
 
 ;; The entry point: the wallpaper this configuration asks for.
-(define* (mural!
+(define* (skyla!
           #:key
           (paths '())
           (current #f)
@@ -80,11 +80,11 @@
               (cons 'mute-video? mute-video?)))
   *settings*)
 
-;; The defaults, spelled once: a file that never calls `(mural!)' gets exactly
-;; what `(mural!)' with no arguments gives, because that is what it asks for.
+;; The defaults, spelled once: a file that never calls `(skyla!)' gets exactly
+;; what `(skyla!)' with no arguments gives, because that is what it asks for.
 (define (default-settings)
-  (mural!))
+  (skyla!))
 
 ;; What the Rust reader asks for.
-(define (mural-settings)
+(define (skyla-settings)
   (or *settings* (default-settings)))

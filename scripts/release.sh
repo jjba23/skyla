@@ -15,8 +15,8 @@ Usage:
   scripts/release.sh verify
   scripts/release.sh publish
 
-check       Verify that Cargo.toml and default.nix agree on VERSION.
-set-version Update both manifests to VERSION.
+check       Verify that Cargo.toml, default.nix and guix.scm agree on VERSION.
+set-version Update all three manifests to VERSION.
 verify      Run fmt, clippy and the test suite.
 publish     Verify, create and push the tag, build a tarball/checksum, and
             create the GitHub release.
@@ -25,8 +25,14 @@ USAGE
 
 die() { printf 'release: %s\n' "$*" >&2; exit 1; }
 
+# The project's name in the tarball, the tag message and the release title.
+# Kept here rather than read from the checkout's directory name, so a clone
+# called anything at all still publishes Skýla.
+project() { printf 'skyla'; }
+
 cargo_version() { sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1; }
 nix_version() { sed -n 's/^  version = "\([^"]*\)";/\1/p' default.nix | head -n 1; }
+guix_version() { sed -n 's/^    (version "\([^"]*\)")/\1/p' guix.scm | head -n 1; }
 current_version() { cargo_version; }
 
 check_version() {
@@ -37,6 +43,8 @@ check_version() {
   [[ "$actual" == "$expected" ]] || die "Cargo.toml is '$actual', expected '$expected'"
   actual=$(nix_version)
   [[ "$actual" == "$expected" ]] || die "default.nix is '$actual', expected '$expected'"
+  actual=$(guix_version)
+  [[ "$actual" == "$expected" ]] || die "guix.scm is '$actual', expected '$expected'"
 }
 
 check_clean() { [[ -z "$(git status --porcelain)" ]] || die "the worktree is not clean"; }
@@ -50,6 +58,7 @@ update_version() {
   local version=$1
   sed -i "0,/^version = \"[^\"]*\"/s//version = \"${version}\"/" Cargo.toml
   sed -i "s/^  version = \"[^\"]*\";/  version = \"${version}\";/" default.nix
+  sed -i "s/^    (version \"[^\"]*\")/    (version \"${version}\")/" guix.scm
 }
 
 verify() {
@@ -71,13 +80,13 @@ publish() {
   check_release_available "$version"
   verify
   mkdir -p dist
-  tarball="dist/$(basename "$PWD")-${version}.tar.gz"
-  git archive --format=tar.gz --prefix="$(basename "$PWD")-${version}/" -o "$tarball" HEAD
+  tarball="dist/$(project)-${version}.tar.gz"
+  git archive --format=tar.gz --prefix="$(project)-${version}/" -o "$tarball" HEAD
   sha256sum "$tarball" >"${tarball}.sha256"
-  git tag -a "v${version}" -m "$(basename "$PWD") ${version}"
+  git tag -a "v${version}" -m "$(project) ${version}"
   git push origin "$(git branch --show-current)"
   git push origin "v${version}"
-  gh release create "v${version}" --title "$(basename "$PWD") ${version}" \
+  gh release create "v${version}" --title "$(project) ${version}" \
     --generate-notes "$tarball" "${tarball}.sha256"
 }
 

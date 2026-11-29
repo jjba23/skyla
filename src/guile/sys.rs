@@ -1,4 +1,4 @@
-// mural -- a wallpaper engine for GTK4 Wayland desktops
+// Skýla -- a standalone wallpaper engine for GTK4 Wayland desktops
 //
 // SPDX-License-Identifier: MIT
 // Copyright © Josep Bigorra <jjbigorra@gmail.com>

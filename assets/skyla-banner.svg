@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Skýla, a standalone wallpaper engine for GTK4 Wayland desktops.
+
+  The banner at the top of README.org.  Drawn once, in plain SVG, so it stays
+  readable in a diff and editable without a design tool.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360"
+     role="img" aria-label="Skýla — a standalone wallpaper engine for GTK4 Wayland desktops">
+  <title>Skýla</title>
+  <defs>
+    <linearGradient id="banner-sky" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#080d26"/>
+      <stop offset="0.55" stop-color="#131c44"/>
+      <stop offset="1" stop-color="#202c62"/>
+    </linearGradient>
+    <linearGradient id="banner-aurora" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5eead4"/>
+      <stop offset="0.5" stop-color="#7dd3fc"/>
+      <stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="banner-ridge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0e1534"/>
+      <stop offset="1" stop-color="#05091a"/>
+    </linearGradient>
+    <clipPath id="banner-card">
+      <rect x="0" y="0" width="1200" height="360" rx="40"/>
+    </clipPath>
+    <clipPath id="banner-mark">
+      <rect x="64" y="64" width="232" height="232" rx="56"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#banner-card)">
+    <rect width="1200" height="360" fill="url(#banner-sky)"/>
+
+    <g fill="#f8fafc">
+      <circle cx="120" cy="46" r="2.0" opacity="0.45"/>
+      <circle cx="300" cy="34" r="1.6" opacity="0.35"/>
+      <circle cx="520" cy="58" r="2.2" opacity="0.4"/>
+      <circle cx="700" cy="32" r="1.4" opacity="0.3"/>
+      <circle cx="880" cy="58" r="2.0" opacity="0.35"/>
+      <circle cx="1040" cy="40" r="1.6" opacity="0.3"/>
+      <circle cx="1136" cy="112" r="1.4" opacity="0.25"/>
+      <path d="M980 82 l3 9 9 3 -9 3 -3 9 -3 -9 -9 -3 9 -3 z" opacity="0.4"/>
+      <path d="M692 88 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2 z" opacity="0.3"/>
+    </g>
+
+    <!-- The mark itself, the same night sky as assets/skyla-logo.svg. -->
+    <g clip-path="url(#banner-mark)">
+      <rect x="64" y="64" width="232" height="232" fill="#0b1334"/>
+      <circle cx="228" cy="124" r="24" fill="#f6f8ff"/>
+      <circle cx="220" cy="118" r="4" fill="#dfe5f6" opacity="0.7"/>
+      <path d="M84 208 C 122 134, 238 134, 276 208" fill="none" stroke="url(#banner-aurora)"
+            stroke-width="12" stroke-linecap="round" opacity="0.92"/>
+      <path d="M106 220 C 138 162, 222 162, 254 220" fill="none" stroke="url(#banner-aurora)"
+            stroke-width="5" stroke-linecap="round" opacity="0.4"/>
+      <path d="M64 224 L100 192 L124 214 L162 160 L204 216 L230 192 L262 226 L296 194 L296 296 L64 296 Z"
+            fill="#2c3a72"/>
+      <path d="M64 250 L96 214 L124 240 L164 188 L206 244 L234 220 L268 252 L296 232 L296 296 L64 296 Z"
+            fill="url(#banner-ridge)"/>
+    </g>
+    <rect x="64" y="64" width="232" height="232" rx="56" fill="none" stroke="#33437f"
+          stroke-width="2" opacity="0.8"/>
+
+    <text x="352" y="188" fill="#f7f9ff"
+          font-family="Inter, 'Noto Sans', 'DejaVu Sans', Helvetica, Arial, sans-serif"
+          font-size="112" font-weight="700" letter-spacing="1">Skýla</text>
+
+    <text x="356" y="238" fill="#b3c2e2"
+          font-family="Inter, 'Noto Sans', 'DejaVu Sans', Helvetica, Arial, sans-serif"
+          font-size="26" font-weight="400">a standalone wallpaper engine for GTK4 Wayland desktops</text>
+
+    <text x="356" y="286" fill="#7f97c8"
+          font-family="'DejaVu Sans Mono', 'Noto Sans Mono', monospace"
+          font-size="17" letter-spacing="2.6">RUST · SCHEME · GTK4 · LAYER-SHELL</text>
+
+    <!-- A ridge along the bottom, low enough to leave every word readable. -->
+    <path d="M0 340 L96 314 L176 334 L272 306 L360 338 L440 316 L532 342 L620 312 L708 340 L800 318 L900 344 L1000 316 L1090 342 L1200 318 L1200 360 L0 360 Z"
+          fill="url(#banner-ridge)" opacity="0.85"/>
+  </g>
+</svg>

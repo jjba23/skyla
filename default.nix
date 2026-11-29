@@ -1,4 +1,4 @@
-# mural -- a wallpaper engine for GTK4 Wayland desktops
+# Skýla -- a standalone wallpaper engine for GTK4 Wayland desktops
 #
 # SPDX-License-Identifier: MIT
 # Copyright © Josep Bigorra <jjbigorra@gmail.com>
@@ -15,8 +15,8 @@
 }:
 
 rustPlatform.buildRustPackage (finalAttrs: {
-  pname = "mural";
-  version = "0.2.0";
+  pname = "skyla";
+  version = "0.3.0";
 
   src = lib.cleanSourceWith {
     src = ./.;
@@ -49,18 +49,19 @@ rustPlatform.buildRustPackage (finalAttrs: {
   installPhase = ''
     runHook preInstall
 
-    install -Dm755 target/release/mural $out/bin/mural
+    install -Dm755 target/release/skyla $out/bin/skyla
     install -d $out/share/guile/site/3.0
-    cp -R scheme/mural $out/share/guile/site/3.0/mural
-    install -Dm644 README.org $out/share/doc/mural/README.org
-    install -Dm644 LICENSE $out/share/licenses/mural/LICENSE
+    cp -R scheme/skyla $out/share/guile/site/3.0/skyla
+    install -Dm644 README.org $out/share/doc/skyla/README.org
+    install -Dm644 NEWS.org $out/share/doc/skyla/NEWS.org
+    install -Dm644 LICENSE $out/share/licenses/skyla/LICENSE
 
     runHook postInstall
   '';
 
   meta = with lib; {
     description = "A standalone wallpaper engine for GTK4 Wayland desktops";
-    homepage = "https://github.com/jjba23/mural";
+    homepage = "https://github.com/jjba23/skyla";
     license = licenses.mit;
     platforms = platforms.linux;
   };

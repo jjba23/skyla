@@ -1,12 +1,12 @@
-// mural -- a wallpaper engine for GTK4 Wayland desktops
+// Skýla -- a standalone wallpaper engine for GTK4 Wayland desktops
 //
 // SPDX-License-Identifier: MIT
 // Copyright © Josep Bigorra <jjbigorra@gmail.com>
 
 //! The first Rust-owned background.
 //!
-//! One layer-shell surface per output, a `MuralWallpaperView` in each, and a
-//! rotation timer driven by the collection/playlist modules.  Mural is the
+//! One layer-shell surface per output, a `SkylaWallpaperView` in each, and a
+//! rotation timer driven by the collection/playlist modules.  Skýla is the
 //! only owner of the background; it has no shell host.
 //!
 //! The surface set follows the outputs the way C's `sync_surfaces` does.  The
@@ -33,7 +33,7 @@ use crate::collection::collect;
 use crate::layer_shell_available;
 use crate::rotation::Playlist;
 use crate::wallpaper::{Animation, Kind, kind_for_path};
-use crate::wallpaper_view::MuralWallpaperView;
+use crate::wallpaper_view::SkylaWallpaperView;
 
 thread_local! {
     /// The windows and views this module presented last.  A repaint (a chosen
@@ -51,7 +51,7 @@ thread_local! {
 }
 
 struct Surface {
-    view: MuralWallpaperView,
+    view: SkylaWallpaperView,
     generation: Rc<Cell<u64>>,
     /// The stream currently painting this surface, if the item is a video.
     /// Held so a rebuild can pause it instead of leaving it to the GC.
@@ -147,7 +147,7 @@ pub fn present(application: &gtk::Application, settings: &Settings) {
 
     if items.is_empty() {
         eprintln!(
-            "mural: wallpaper is enabled but no supported files were found in {:?}",
+            "skyla: wallpaper is enabled but no supported files were found in {:?}",
             settings.paths
         );
         return;
@@ -401,17 +401,17 @@ fn create_surface(
     settings: &Settings,
     monitor: Option<&gtk::gdk::Monitor>,
 ) -> (gtk::ApplicationWindow, Surface) {
-    let view = MuralWallpaperView::new();
+    let view = SkylaWallpaperView::new();
     view.set_fit(settings.fit);
     view.set_ken_burns(settings.ken_burns);
     view.set_can_target(false);
 
     let window = gtk::ApplicationWindow::builder()
         .application(application)
-        .title("mural wallpaper")
+        .title("skyla wallpaper")
         .build();
 
-    window.add_css_class("mural-wallpaper-window");
+    window.add_css_class("skyla-wallpaper-window");
     window.set_can_target(false);
     window.set_decorated(false);
     window.set_resizable(false);
@@ -420,7 +420,7 @@ fn create_surface(
     if layer_shell_available() {
         window.init_layer_shell();
         window.set_layer(Layer::Background);
-        window.set_namespace(Some("mural-wallpaper"));
+        window.set_namespace(Some("skyla-wallpaper"));
         window.set_anchor(Edge::Top, true);
         window.set_anchor(Edge::Bottom, true);
         window.set_anchor(Edge::Left, true);
@@ -535,7 +535,7 @@ fn load_into_surface(
 }
 
 fn load_image(
-    view: &MuralWallpaperView,
+    view: &SkylaWallpaperView,
     generation: Rc<Cell<u64>>,
     current_generation: u64,
     path: &Path,
@@ -570,7 +570,7 @@ fn load_image(
         Ok(texture) => view.set_paintable(texture.upcast_ref(), animation, animation_ms),
         Err(error) => {
             eprintln!(
-                "mural: cannot decode wallpaper '{}': {error}",
+                "skyla: cannot decode wallpaper '{}': {error}",
                 path.display()
             );
             view.clear();
@@ -580,7 +580,7 @@ fn load_image(
 
 fn schedule_frame(
     iter: gdk_pixbuf::PixbufAnimationIter,
-    view: MuralWallpaperView,
+    view: SkylaWallpaperView,
     generation: Rc<Cell<u64>>,
     current_generation: u64,
     delay: Duration,

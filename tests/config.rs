@@ -1,23 +1,23 @@
-// mural -- a wallpaper engine for GTK4 Wayland desktops
+// Skýla -- a standalone wallpaper engine for GTK4 Wayland desktops
 //
 // SPDX-License-Identifier: MIT
 // Copyright © Josep Bigorra <jjbigorra@gmail.com>
 
-//! Mural's own Scheme configuration, read without a shell and without a
+//! Skýla's own Scheme configuration, read without a shell and without a
 //! display: every key the language exposes, the defaults a file that says
 //! nothing keeps, the values a file cannot say, and the two failures -- a file
 //! that raises and a file that is not there.
 //!
-//! The decoded settings are checked through the library ([`mural::settings`]),
+//! The decoded settings are checked through the library ([`skyla::settings`]),
 //! and the program is run twice to prove `--print-config` is headless: once for
 //! a complete file, once for a broken one.
 
 use std::path::Path;
 use std::process::Command;
 
-use mural::settings::{self, Config};
-use mural::wallpaper::{Animation, Fit};
-use mural::{Settings, VERSION};
+use skyla::settings::{self, Config};
+use skyla::wallpaper::{Animation, Fit};
+use skyla::{Settings, VERSION};
 
 fn write(directory: &Path, name: &str, body: &str) -> std::path::PathBuf {
     let path = directory.join(name);
@@ -30,7 +30,7 @@ fn write(directory: &Path, name: &str, body: &str) -> std::path::PathBuf {
 /// The program the test binary was built beside.  `--print-config` returns
 /// before GTK is started, so running it needs no display.
 fn program() -> &'static str {
-    env!("CARGO_BIN_EXE_mural")
+    env!("CARGO_BIN_EXE_skyla")
 }
 
 fn print_config(config: &Path) -> std::process::Output {
@@ -52,8 +52,8 @@ fn main() {
         directory.path(),
         "full.scm",
         r#"
-(use-modules (mural config))
-(mural!
+(use-modules (skyla config))
+(skyla!
  #:paths (list "/wallpapers/a" "/wallpapers/b")
  #:current "/wallpapers/b/sky.png"
  #:interval 60
@@ -89,13 +89,13 @@ fn main() {
     assert!(!settings.mute_video);
 
     // A file that says nothing keeps today's defaults, including the picture
-    // directory a bare `mural` has always used.
+    // directory a bare `skyla` has always used.
     let defaults = settings::normalized(
         guile
             .read(&write(
                 directory.path(),
                 "empty.scm",
-                "(use-modules (mural config))\n(mural!)\n",
+                "(use-modules (skyla config))\n(skyla!)\n",
             ))
             .expect("an empty configuration is read"),
     );
@@ -117,7 +117,7 @@ fn main() {
         .read(&write(
             directory.path(),
             "unset.scm",
-            "(use-modules (mural config)) (mural! #:paths \"/wallpapers/a\" #:current #f)\n",
+            "(use-modules (skyla config)) (skyla! #:paths \"/wallpapers/a\" #:current #f)\n",
         ))
         .expect("a single path and an unset current are read");
 
@@ -130,7 +130,7 @@ fn main() {
         .read(&write(
             directory.path(),
             "names.scm",
-            "(use-modules (mural config))\n(mural! #:animation \"fade\" #:fit \"fill\" \
+            "(use-modules (skyla config))\n(skyla! #:animation \"fade\" #:fit \"fill\" \
              #:interval 999999 #:animation-duration 999999)\n",
         ))
         .expect("string names are read");
@@ -145,7 +145,7 @@ fn main() {
         .read(&write(
             directory.path(),
             "extended.scm",
-            "(use-modules (mural config)) (mural! #:fit 'cover #:future-key 1)\n",
+            "(use-modules (skyla config)) (skyla! #:fit 'cover #:future-key 1)\n",
         ))
         .expect("an unknown keyword is ignored");
 
@@ -155,7 +155,7 @@ fn main() {
     let broken = write(
         directory.path(),
         "broken.scm",
-        "(use-modules (mural config)) (mural! #:paths (list",
+        "(use-modules (skyla config)) (skyla! #:paths (list",
     );
 
     assert!(guile.read(&broken).is_err());
@@ -175,7 +175,7 @@ fn main() {
 
     let output = String::from_utf8_lossy(&printed.stdout);
 
-    assert!(output.contains(&format!("mural {VERSION}")), "{output}");
+    assert!(output.contains(&format!("skyla {VERSION}")), "{output}");
     assert!(output.contains("interval_seconds: 60"), "{output}");
     assert!(output.contains("animation: SlideLeft"), "{output}");
     assert!(output.contains("animation_ms: 400"), "{output}");
@@ -210,5 +210,5 @@ fn main() {
         assert!(path.is_absolute(), "{} is relative", path.display());
     }
 
-    println!("mural config: ok");
+    println!("skyla config: ok");
 }

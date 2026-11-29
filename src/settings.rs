@@ -1,4 +1,4 @@
-// mural -- a wallpaper engine for GTK4 Wayland desktops
+// Skýla -- a standalone wallpaper engine for GTK4 Wayland desktops
 //
 // SPDX-License-Identifier: MIT
 // Copyright © Josep Bigorra <jjbigorra@gmail.com>
@@ -8,13 +8,13 @@
 //! A wallpaper that is configured by another program can be handed a command
 //! line; a wallpaper that is started by the session reads its own Scheme.  This
 //! module is that second path, and it needs no other program: libguile
-//! evaluates `$XDG_CONFIG_HOME/mural/settings.scm` (or `--config PATH`),
-//! `(mural config)` builds the alist, and [`from_alist`] turns it into the
+//! evaluates `$XDG_CONFIG_HOME/skyla/settings.scm` (or `--config PATH`),
+//! `(skyla config)` builds the alist, and [`from_alist`] turns it into the
 //! engine's own [`Settings`].
 //!
 //! A missing settings file is not an error: a wallpaper with nothing
 //! configured uses `$XDG_PICTURES_DIR` or `~/Pictures`, exactly as a bare
-//! `mural` always has.  A file that raises is reported and the wallpaper keeps
+//! `skyla` always has.  A file that raises is reported and the wallpaper keeps
 //! what it has, exactly as a file that names a value the engine does not know
 //! leaves that value at its default.
 
@@ -26,7 +26,7 @@ use crate::wallpaper::{Animation, Fit};
 
 /// The settings file a wallpaper reads when no path is given.
 pub fn default_config_path() -> PathBuf {
-    config_directory().join("mural/settings.scm")
+    config_directory().join("skyla/settings.scm")
 }
 
 /// `$XDG_CONFIG_HOME`, or `~/.config` when it is unset.
@@ -42,7 +42,7 @@ pub fn config_directory() -> PathBuf {
     PathBuf::from(".")
 }
 
-/// The directory `(mural config)` may live in, most specific first.
+/// The directory `(skyla config)` may live in, most specific first.
 ///
 /// Only paths the user or the installer chose: a packaged wallpaper must not
 /// load whatever happens to sit beside the caller, so the working directory is
@@ -50,7 +50,7 @@ pub fn config_directory() -> PathBuf {
 pub fn scheme_paths() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
 
-    if let Some(directory) = std::env::var_os("MURAL_SCHEME_DIR").filter(|value| !value.is_empty())
+    if let Some(directory) = std::env::var_os("SKYLA_SCHEME_DIR").filter(|value| !value.is_empty())
     {
         candidates.push(PathBuf::from(directory));
     }
@@ -82,7 +82,7 @@ pub fn scheme_paths() -> Vec<PathBuf> {
     paths
 }
 
-/// The collection a wallpaper with no `#:paths` shows: the one a bare `mural`
+/// The collection a wallpaper with no `#:paths` shows: the one a bare `skyla`
 /// has always used.
 pub fn default_pictures_directory() -> PathBuf {
     if let Some(directory) = std::env::var_os("XDG_PICTURES_DIR").filter(|value| !value.is_empty())
@@ -148,14 +148,14 @@ impl Config {
             // defaults; only a shape the reader cannot use is an error.
             SchemeValue::Other | SchemeValue::List(_) => Ok(Settings::default()),
             other => Err(format!(
-                "(mural-settings) answered {} instead of an alist of settings",
+                "(skyla-settings) answered {} instead of an alist of settings",
                 other.kind()
             )),
         }
     }
 }
 
-/// One `(mural config)` alist as the engine's own settings.
+/// One `(skyla config)` alist as the engine's own settings.
 ///
 /// A key the language does not know is ignored, and a value of the wrong type
 /// leaves that setting at its default: a settings file is a place to add a key
@@ -277,7 +277,7 @@ mod tests {
     fn the_default_config_path_is_under_the_config_directory() {
         let path = default_config_path();
 
-        assert!(path.ends_with("mural/settings.scm"));
+        assert!(path.ends_with("skyla/settings.scm"));
     }
 
     #[test]

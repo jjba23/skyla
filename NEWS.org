@@ -3,20 +3,97 @@
 #+email: jjbigorra@gmail.com
 #+options: toc:nil
 
-All notable changes to mural. Changes are listed per release (tag), and within
+All notable changes to Skýla. Changes are listed per release (tag), and within
 each release under what was added, changed or verified.
 
 This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioning]].
 
-*[Unreleased]
+* Unreleased
 
-** v0.2.0 (2026-11-29)
+Nothing yet. This is where the next release's entries will go.
 
-*** Added
+* v0.3.0 (2026-11-29)
 
-- *Mural reads its own Scheme configuration.*  The wallpaper no longer needs a
-  shell to evaluate settings for it: =mural --config PATH= evaluates a Scheme
-  file with libguile and draws what it says.  The default is
+** The program is now called Skýla
+
+The project outgrew the name it was born with, so it has a new one. *Skýla*
+(Icelandic, "to shelter, to cover") is still the same wallpaper engine: one
+layer-shell surface per output, its own Scheme configuration, and a command line
+that overrides the file.
+
+- The binary, the crate and the library are =skyla=; the Guix and Nix packages
+  are =skyla= too, and the GTK application id is
+  =org.jointhefreeworld.skyla=.
+- The settings language is =(skyla config)=, with =(skyla!)= as the entry point
+  and =(skyla-settings)= as the accessor the Rust reader asks for.
+- The settings file is =$XDG_CONFIG_HOME/skyla/settings.scm=, and
+  =SKYLA_SCHEME_DIR= names the directory the module is read from.
+- The Scheme module is installed as =share/guile/site/3.0/skyla=.
+- The widget, the CSS classes and the layer-shell namespace follow the name as
+  well: =SkylaWallpaperView=, =skyla-wallpaper-view=, =skyla-wallpaper-window=
+  and =skyla-wallpaper=.
+
+*** Moving a settings file over
+
+Every key is unchanged; only the module and the constructor are renamed, and the
+file has to move to the new configuration directory:
+
+#+begin_src scheme
+(use-modules (skyla config))       ; was (mural config)
+
+(skyla!                            ; was (mural! ...)
+ #:paths (list "~/Pictures/Wallpapers")
+ #:interval 900
+ #:animation 'crossfade)
+#+end_src
+
+#+begin_src sh
+mkdir -p "$XDG_CONFIG_HOME/skyla"
+mv ~/.config/mural/settings.scm ~/.config/skyla/settings.scm
+# then edit the two forms above, and drop the old directory
+rmdir ~/.config/mural 2>/dev/null || true
+#+end_src
+
+A settings file that has not been moved is simply not found, and a missing
+settings file is not an error: the wallpaper runs on its defaults until the new
+file appears.
+
+*** Documentation
+
+- =README.org= was rewritten for the new name and the new reader: a banner and a
+  logo, a five-second pitch, requirements, four installation routes, a sixty
+  second quick start, a full configuration reference, a troubleshooting table,
+  a contributor's guide and a licence statement.
+- The artwork is new and hand-written: =assets/skyla-logo.svg= and
+  =assets/skyla-banner.svg=, with PNG renders beside them for clients that
+  prefer them. Both are MIT licensed with the rest of the project.
+
+*** Verified
+
+- =cargo fmt --all=, =cargo clippy --all-targets --locked -- -D warnings=,
+  =cargo test --locked= (9 library tests, 5 program tests and the =config= test
+  binary) and =scripts/release.sh check= pass after the rename.
+- =skyla --help=, =skyla --version= and a headless =skyla --print-config= were
+  run against a real settings file, a missing one and a broken one: the first
+  two print what the engine will use, the third prints the Scheme exception and
+  exits non-zero.
+- The README renders in Org (HTML export) and its images resolve from a clean
+  checkout.
+- Not verified: a live reload on a compositor, and a package build through Nix
+  or Guix, which still need a machine with those tools and a Wayland session.
+
+* v0.2.0 (2026-11-29)
+
+This release shipped while the project was still called *mural*. The names below
+are the ones it shipped with: =(mural config)=, =(mural!)=,
+=~/.config/mural/settings.scm= and =MURAL_SCHEME_DIR=. The Unreleased section
+above says how to read them under the new name.
+
+** Added
+
+- *The wallpaper reads its own Scheme configuration.*  The wallpaper no longer
+  needs a shell to evaluate settings for it: =mural --config PATH= evaluates a
+  Scheme file with libguile and draws what it says.  The default is
   =$XDG_CONFIG_HOME/mural/settings.scm=; a missing file means the defaults
   (=$XDG_PICTURES_DIR= or =~/Pictures=, fifteen minutes, a crossfade).
 - The language: =(mural config)=, with =(mural! ...)= as the entry point and
@@ -36,7 +113,7 @@ This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioni
 - =NEWS.org=, this file, and a =Configuration= section in =README.org= that
   names every key.
 
-*** Changed
+** Changed
 
 - The command line is an override rather than the only source.  =--path=,
   =--current=, =--interval=, =--shuffle=, =--animation=, =--animation-duration=,
@@ -57,7 +134,7 @@ This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioni
   settings file that was just emptied) leaves the daemon running and reading
   saves instead of exiting with nothing to draw.
 
-*** Verified
+** Verified
 
 - =cargo fmt --all=, =cargo clippy --all-targets --offline -- -D warnings= and
   =cargo test --offline= pass: 9 library tests, 5 program tests and a new

@@ -1,4 +1,4 @@
-// mural -- a wallpaper engine for GTK4 Wayland desktops
+// Skýla -- a standalone wallpaper engine for GTK4 Wayland desktops
 //
 // SPDX-License-Identifier: MIT
 // Copyright © Josep Bigorra <jjbigorra@gmail.com>
@@ -28,11 +28,11 @@ const TICK_INTERVAL: Duration = Duration::from_millis(33);
 mod imp {
     use super::*;
 
-    pub struct MuralWallpaperView {
+    pub struct SkylaWallpaperView {
         pub(crate) state: RefCell<ViewState>,
     }
 
-    impl Default for MuralWallpaperView {
+    impl Default for SkylaWallpaperView {
         fn default() -> Self {
             Self {
                 state: RefCell::new(ViewState::default()),
@@ -41,18 +41,18 @@ mod imp {
     }
 
     #[glib::object_subclass]
-    impl ObjectSubclass for MuralWallpaperView {
-        const NAME: &'static str = "WhelkRsWallpaperView";
-        type Type = super::MuralWallpaperView;
+    impl ObjectSubclass for SkylaWallpaperView {
+        const NAME: &'static str = "SkylaWallpaperView";
+        type Type = super::SkylaWallpaperView;
         type ParentType = gtk::Widget;
     }
 
-    impl ObjectImpl for MuralWallpaperView {
+    impl ObjectImpl for SkylaWallpaperView {
         fn constructed(&self) {
             self.parent_constructed();
 
             let widget = self.obj();
-            widget.add_css_class("mural-wallpaper-view");
+            widget.add_css_class("skyla-wallpaper-view");
             widget.set_hexpand(true);
             widget.set_vexpand(true);
         }
@@ -64,7 +64,7 @@ mod imp {
         }
     }
 
-    impl WidgetImpl for MuralWallpaperView {
+    impl WidgetImpl for SkylaWallpaperView {
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             let view = self.obj();
             let width = f64::from(view.width());
@@ -136,18 +136,18 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub struct MuralWallpaperView(ObjectSubclass<imp::MuralWallpaperView>)
+    pub struct SkylaWallpaperView(ObjectSubclass<imp::SkylaWallpaperView>)
         @extends gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
-impl Default for MuralWallpaperView {
+impl Default for SkylaWallpaperView {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl MuralWallpaperView {
+impl SkylaWallpaperView {
     pub fn new() -> Self {
         glib::Object::builder().build()
     }

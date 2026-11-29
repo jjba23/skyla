@@ -1,16 +1,16 @@
-// mural -- a wallpaper engine for GTK4 Wayland desktops
+// Skýla -- a standalone wallpaper engine for GTK4 Wayland desktops
 //
 // SPDX-License-Identifier: MIT
 // Copyright © Josep Bigorra <jjbigorra@gmail.com>
 
 //! A standalone wallpaper engine.
 //!
-//! Mural owns the background surfaces, the collection, the rotation clock and
+//! Skýla owns the background surfaces, the collection, the rotation clock and
 //! the decoder.  It is configured from its own Scheme file, evaluated in this
 //! process by libguile ([`settings`]); the command line still works and
 //! overrides the file.  It has no compile-time dependency on WheLK or any other
 //! shell, and needs no shell to be configured: a session starts it and it reads
-//! `$XDG_CONFIG_HOME/mural/settings.scm` itself.
+//! `$XDG_CONFIG_HOME/skyla/settings.scm` itself.
 
 use std::path::PathBuf;
 

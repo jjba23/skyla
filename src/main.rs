@@ -1,12 +1,12 @@
-// mural -- a wallpaper engine for GTK4 Wayland desktops
+// Skýla -- a standalone wallpaper engine for GTK4 Wayland desktops
 //
 // SPDX-License-Identifier: MIT
 // Copyright © Josep Bigorra <jjbigorra@gmail.com>
 
-//! Mural's command line and GTK application.
+//! Skýla's command line and GTK application.
 //!
 //! The wallpaper is configured by its own Scheme file, which this program
-//! evaluates with libguile ([`mural::settings`]).  The flags that used to be the
+//! evaluates with libguile ([`skyla::settings`]).  The flags that used to be the
 //! only way to configure it still work and override the file, so an existing
 //! shell that starts it with arguments gets the same wallpaper it always got.
 //!
@@ -23,17 +23,17 @@ use std::rc::Rc;
 use gtk::prelude::*;
 use gtk4 as gtk;
 
-use mural::settings::{self, Config};
-use mural::wallpaper::{Animation, Fit};
-use mural::{Settings, VERSION, surface};
+use skyla::settings::{self, Config};
+use skyla::wallpaper::{Animation, Fit};
+use skyla::{Settings, VERSION, surface};
 
 const HELP: &str = "\
-mural -- a wallpaper engine for GTK4 Wayland desktops
+skyla -- a standalone wallpaper engine for GTK4 Wayland desktops
 
-Usage: mural [OPTIONS]
+Usage: skyla [OPTIONS]
 
   --config PATH             Read this Scheme settings file
-                            (default: $XDG_CONFIG_HOME/mural/settings.scm)
+                            (default: $XDG_CONFIG_HOME/skyla/settings.scm)
   --path DIR                Add a wallpaper directory (repeatable)
   --current FILE            Start with FILE
   --interval SECONDS        Rotation interval, 0 disables it (default 900)
@@ -49,7 +49,7 @@ Usage: mural [OPTIONS]
   -h, --help                Show this help
   -V, --version             Show the version
 
-The settings file is Scheme: `(mural! #:paths (list \"~/Pictures\") ...)`.
+The settings file is Scheme: `(skyla! #:paths (list \"~/Pictures\") ...)`.
 Every flag above names the setting of the same name, and a flag given on the
 command line wins over the file.  A file that is missing leaves the defaults; a
 file that raises is reported and the wallpaper keeps what it has.
@@ -57,7 +57,7 @@ file that raises is reported and the wallpaper keeps what it has.
 The file is watched: saving it re-reads the wallpaper without a restart.
 ";
 
-const APPLICATION_ID: &str = "org.jointhefreeworld.mural";
+const APPLICATION_ID: &str = "org.jointhefreeworld.skyla";
 
 fn main() -> ExitCode {
     let options = match Options::parse(std::env::args().skip(1)) {
@@ -72,7 +72,7 @@ fn main() -> ExitCode {
     }
 
     if options.version {
-        println!("mural {VERSION}");
+        println!("skyla {VERSION}");
 
         return ExitCode::SUCCESS;
     }
@@ -83,14 +83,14 @@ fn main() -> ExitCode {
     let settings = match options.read(&mut guile, None) {
         Ok(settings) => settings,
         Err(message) => {
-            eprintln!("mural: {message}");
+            eprintln!("skyla: {message}");
 
             return ExitCode::FAILURE;
         }
     };
 
     if options.print_config {
-        println!("/* mural {VERSION}: {} */", options.config.display());
+        println!("/* skyla {VERSION}: {} */", options.config.display());
         println!("{settings:#?}");
 
         return ExitCode::SUCCESS;
@@ -164,7 +164,7 @@ impl Daemon {
         {
             Ok(settings) => settings,
             Err(message) => {
-                eprintln!("mural: {message}; the wallpaper keeps what it has");
+                eprintln!("skyla: {message}; the wallpaper keeps what it has");
 
                 return;
             }
@@ -188,7 +188,7 @@ impl Daemon {
             Ok(monitor) => monitor,
             Err(error) => {
                 eprintln!(
-                    "mural: cannot watch {}: {error}; a save needs a restart",
+                    "skyla: cannot watch {}: {error}; a save needs a restart",
                     self.options.config.display()
                 );
 
@@ -389,7 +389,7 @@ fn parse_fit(value: &str, option: &str) -> Result<Fit, String> {
 }
 
 fn usage_error(message: &str) -> ExitCode {
-    eprintln!("mural: {message}; try --help");
+    eprintln!("skyla: {message}; try --help");
 
     ExitCode::from(2)
 }
@@ -400,7 +400,7 @@ mod tests {
 
     /// A configuration path that cannot exist, so a test reads the defaults
     /// rather than whatever this machine has configured for itself.
-    const ABSENT: &str = "/nonexistent/mural/settings.scm";
+    const ABSENT: &str = "/nonexistent/skyla/settings.scm";
 
     fn parse(arguments: &[&str]) -> Options {
         let mut all = vec!["--config", ABSENT];

@@ -1,18 +1,24 @@
 [package]
-name = "mural"
-version = "0.2.0"
+name = "skyla"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.92"
 license = "MIT"
 description = "A standalone wallpaper engine for GTK4 Wayland desktops"
+repository = "https://github.com/jjba23/skyla"
+homepage = "https://github.com/jjba23/skyla"
+documentation = "https://github.com/jjba23/skyla#readme"
+readme = "README.org"
+keywords = ["wallpaper", "wayland", "gtk4", "desktop", "guile"]
+categories = ["command-line-utilities", "gui"]
 publish = false
 
 [lib]
-name = "mural"
+name = "skyla"
 path = "src/lib.rs"
 
 [[bin]]
-name = "mural"
+name = "skyla"
 path = "src/main.rs"
 
 [dependencies]

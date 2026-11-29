@@ -514,18 +514,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mural"
-version = "0.2.0"
-dependencies = [
- "gdk-pixbuf",
- "gtk4",
- "gtk4-layer-shell",
- "libc",
- "pkg-config",
- "tempfile",
-]
-
-[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -654,6 +642,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "skyla"
+version = "0.3.0"
+dependencies = [
+ "gdk-pixbuf",
+ "gtk4",
+ "gtk4-layer-shell",
+ "libc",
+ "pkg-config",
+ "tempfile",
 ]
 
 [[package]]
