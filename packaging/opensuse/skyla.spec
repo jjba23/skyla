@@ -16,7 +16,7 @@
 #
 
 Name:           skyla
-Version:        0.3.0
+Version:        0.3.1
 Release:        0
 Summary:        Wallpaper engine for Wayland, written in Rust, GTK4 and GNU Guile Scheme
 License:        MIT
@@ -95,6 +95,12 @@ scripts/install.sh --prefix /usr --destdir %{buildroot} --no-build
 %{_datadir}/guile/site/3.0/skyla
 
 %changelog
+* Sun Nov 29 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.3.1
+- New upstream release: packaging for six distributions
+- packaging/ carries the debhelper source package, the xbps-src template, the
+  PKGBUILD and this spec, and all four stage the tree scripts/install.sh
+  produces
+- scripts/distro-build.sh builds each recipe in its distribution's container
 * Sun Nov 29 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.3.0
 - Initial package: the wallpaper engine and the (skyla config) settings
   language, staged by scripts/install.sh
