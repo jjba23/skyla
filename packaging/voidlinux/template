@@ -31,7 +31,7 @@ license="MIT"
 homepage="https://github.com/jjba23/skyla"
 changelog="https://raw.githubusercontent.com/jjba23/skyla/trunk/NEWS.org"
 distfiles="${homepage}/archive/refs/tags/v${version}.tar.gz"
-checksum=
+checksum=73d28a70c4a93bbd7b8babf13edae94d0016bde893fc0b63630481a29e5dbc18
 
 do_install() {
 	# scripts/install.sh stages the binary, the (skyla config) settings
