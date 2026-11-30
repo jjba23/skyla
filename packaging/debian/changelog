@@ -1,3 +1,9 @@
+skyla (0.6.0-1) unstable; urgency=medium
+
+  * The picker: `skyla pick` opens the collection as a grid of thumbnails floating in the middle of the screen over a card that is barely there, and the picture you click is recorded the way `skyla set` records it.
+
+ -- Josep Bigorra <jjbigorra@gmail.com>  Mon, 30 Nov 2026 21:28:53 +0100
+
 skyla (0.5.0-1) unstable; urgency=medium
 
   * /tmp/skyla-notes.md
