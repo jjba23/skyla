@@ -16,7 +16,7 @@
 #
 
 Name:           skyla
-Version:        0.4.3
+Version:        0.5.0
 Release:        0
 Summary:        Wallpaper engine for Wayland, written in Rust, GTK4 and GNU Guile Scheme
 License:        MIT
@@ -95,6 +95,8 @@ scripts/install.sh --prefix /usr --destdir %{buildroot} --no-build
 %{_datadir}/guile/site/3.0/skyla
 
 %changelog
+* Mon Nov 30 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.5.0
+- /tmp/skyla-notes.md
 * Mon Nov 30 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.4.3
 - The release logic is one ritual, the same in every project: `maak release' writes the copies, the notes, the commit, the tag, the push and the release on the forge.
 * Sun Nov 29 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.3.3

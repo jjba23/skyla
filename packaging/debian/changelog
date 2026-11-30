@@ -1,3 +1,9 @@
+skyla (0.5.0-1) unstable; urgency=medium
+
+  * /tmp/skyla-notes.md
+
+ -- Josep Bigorra <jjbigorra@gmail.com>  Mon, 30 Nov 2026 21:10:54 +0100
+
 skyla (0.4.3-1) unstable; urgency=medium
 
   * The release logic is one ritual, the same in every project: `maak release' writes the copies, the notes, the commit, the tag, the push and the release on the forge.

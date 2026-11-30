@@ -16,7 +16,7 @@
 
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "skyla";
-  version = "0.4.3";
+  version = "0.5.0";
 
   src = lib.cleanSourceWith {
     src = ./.;
