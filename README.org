@@ -28,7 +28,7 @@ desktop and shelters it from everything that would rather draw there.
 It is a program, not a library host boundary: no plugin API, no dependency on a
 shell, no D-Bus negotiation to find out what colour the launcher wants today.
 It draws the background, the background is its job, and the job is done in about
-6,200 lines of Rust and a 440-line Scheme module.
+7,400 lines of Rust and a 440-line Scheme module.
 
 MIT licensed · written in Rust 1.92+ · drawn with GTK 4.18+ on Wayland
 layer-shell · configured in GNU Guile 3.0 · packaged for Guix and Nix.
@@ -99,6 +99,21 @@ neither:
 - A caption naming the arriving wallpaper in a corner of your choosing, at a
   size you set. Both fade in with the transition and out with it, so nothing
   stays on the desktop after the picture has settled.
+
+**Picking**
+- =skyla pick= opens the collection as a grid of thumbnails, floating in the
+  middle of the screen over a card that is barely there, with the picture
+  already on screen marked out of the grid. A click (or Enter on a focused
+  tile) records that picture the way =skyla set= does, so the running wallpaper
+  changes at once; Escape closes the picker and chooses nothing.
+- On a layer-shell desktop the picker is an =Overlay= surface anchored to
+  nothing — the protocol's spelling of "centred" — so no tiling layout can take
+  it and no window rule has to know it exists. Esc, the arrows and Enter work
+  because it asks for the keyboard while it is up.
+- Thumbnails are decoded at tile size a batch per main-loop turn, so a folder of
+  hundreds of pictures opens at once and fills in as you look at it. Videos get
+  a film icon, and pictures this machine cannot decode are still there to
+  choose.
 
 **Configuration**
 - The settings file is Scheme, and it is checked: a name the engine does not
@@ -623,6 +638,27 @@ This is what a compositor keybinding, a bar button or a wallpaper picker calls;
 it is why they no longer need a program of their own to write Skýla's settings
 file, which belongs to whichever renderer writes it.
 
+** Choosing from a grid
+
+=skyla pick= is the same act with your eyes on it, and the one verb that wants
+a display:
+
+#+begin_src sh
+skyla pick        # choose one from a floating grid of thumbnails
+#+end_src
+
+It opens the collection as a grid in the middle of the screen, marks the picture
+that is on screen already, and waits. A click - or Enter on a focused tile, with
+the arrows to walk the grid - records that picture exactly as =skyla set= does
+and closes; Escape, the close button or a second =skyla pick= (which raises the
+picker that is open instead of doubling it) leaves the wallpaper alone. The
+chosen path is printed, so a script can read the answer.
+
+The card is an undecorated =Overlay= layer surface anchored to nothing, which is
+how the protocol says "centred on the output": a tiling layout never sees it.
+Where layer shell is not available it is a plain window, and where the
+collection is large the grid scrolls inside it.
+
 * Configuration
 
 ** Where the file lives
@@ -970,6 +1006,7 @@ scripts/release.sh publish     # tag, tarball, checksum, GitHub release
 | =src/settings.rs=        | the config path, the Scheme paths, the alist decoder and the defaults |
 | =src/guile.rs=, =src/guile/sys.rs= | the libguile boundary: the runtime and the audited C ABI |
 | =src/surface.rs=         | the layer-shell surfaces, the rotation clock and hotplug |
+| =src/picker.rs=          | the picker: the grid of thumbnails, and one click to choose |
 | =src/collection.rs=, =src/rotation.rs= | the collection and its playlist              |
 | =src/cache.rs=           | the decoded pictures kept for the next rotation      |
 | =src/wallpaper.rs=       | the transition arithmetic: animations, easings, fit, Ken Burns |
@@ -989,17 +1026,19 @@ scripts/release.sh publish     # tag, tarball, checksum, GitHub release
 #+begin_src sh
 cargo fmt --all                                        # keep the diff quiet
 cargo clippy --all-targets --locked -- -D warnings     # no warnings, at all
-cargo test --locked                                    # 47 library, 5 program, 2 binaries
+cargo test --locked                                    # 58 library, 5 program, 2 binaries
 #+end_src
 
 =scripts/release.sh verify= runs all three in the order a release uses them.
 
 The test suites:
 
-- *47 library tests* — the settings decoder and its bounds, the transition
+- *58 library tests* — the settings decoder and its bounds, the transition
   arithmetic (every animation, every easing, every Ken Burns mode), the overlay
   geometry and colour parsing, the collection and the playlist, the monitor
-  signature, the cache keys, and the Scheme literal escaping.
+  signature, the cache keys, the picker's layout arithmetic (a card is never
+  wider than its output, and never too narrow for the columns it asks for), and
+  the Scheme literal escaping.
 - *5 program tests* — argument parsing, overrides, and the rule that a flag
   beats the file while the file beats the defaults.
 - *a =config= test binary* (=harness = false=) — it reads a complete settings

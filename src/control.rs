@@ -36,7 +36,11 @@ pub const VERBS: [&str; 8] = [
 ];
 
 /// The line a verb prints when it does not know what was asked.
-pub const USAGE: &str = "skyla [next|prev|random|set PATH|restore|current|list]\n";
+///
+/// `pick` is listed because it is a word the program answers to, though the
+/// picker is a window rather than a line: `main` starts it before this module
+/// is reached.
+pub const USAGE: &str = "skyla [next|prev|random|set PATH|restore|current|list|pick]\n";
 
 /// Whether `word` names a verb rather than an option.
 ///

@@ -23,6 +23,7 @@ pub mod collection;
 pub mod control;
 pub mod guile;
 pub mod overlay;
+pub mod picker;
 pub mod rotation;
 pub mod settings;
 pub mod surface;

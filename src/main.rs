@@ -26,7 +26,7 @@ use gtk4 as gtk;
 use skyla::overlay::{CaptionPosition, Colour, Overlay};
 use skyla::settings::{self, Config};
 use skyla::wallpaper::{Animation, Easing, Fit, KenBurns};
-use skyla::{Settings, VERSION, control, surface};
+use skyla::{Settings, VERSION, control, picker, surface};
 
 const HELP: &str = "\
 skyla -- a standalone wallpaper engine for GTK4 Wayland desktops
@@ -72,11 +72,18 @@ Change the picture the running engine shows:
   skyla restore             apply the recorded choice again
   skyla current             print the picture on the screen
   skyla list                print the collection
+  skyla pick                choose one from a floating grid
 
 These run without a display and without starting a second engine: the choice is
 written to $XDG_STATE_HOME/skyla/current, which the running engine watches, so a
 keybinding, a bar button or a program can change the background and the rotation
 carries on from what it chose.
+
+`skyla pick` is the one verb that needs a display.  It opens the collection as a
+grid of thumbnails, floating in the middle of the screen over a card that is
+barely there, with the picture already on screen marked out of it.  A click (or
+Enter on a focused tile) records that picture the way `skyla set` does and
+closes; Escape closes it and chooses nothing.
 
 The settings file is Scheme: `(skyla! #:paths (list \"~/Pictures\") ...)`.
 Every flag above names the setting of the same name, and a flag given on the
@@ -96,7 +103,7 @@ fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let verb = arguments
         .first()
-        .filter(|word| control::is_verb(word))
+        .filter(|word| control::is_verb(word) || picker::is_verb(word))
         .cloned();
     let (verb_args, rest) = match &verb {
         Some(word) => {
@@ -154,8 +161,14 @@ fn main() -> ExitCode {
     }
 
     // A verb answers here, before GTK is started: the picture is recorded and
-    // the daemon that watches the record is the one that draws it.
+    // the daemon that watches the record is the one that draws it.  `pick` is
+    // the exception - it is a window, so it starts GTK itself - but it answers
+    // the same way, by recording what was chosen.
     if let Some(word) = verb {
+        if picker::is_verb(&word) {
+            return picker::run(&settings);
+        }
+
         return control::run(&word, &verb_args, &settings);
     }
 
