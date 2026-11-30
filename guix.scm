@@ -21,7 +21,7 @@
 (define-public skyla
   (package
     (name "skyla")
-    (version "0.4.2")
+    (version "0.4.3")
     (source
      (local-file %source-dir
                  #:recursive? #t
