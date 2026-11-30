@@ -14,9 +14,38 @@ Nothing yet. This is where the next release's entries will go.
 
 * v0.5.0 (2026-11-30)
 
-** Changed
+** Added
 
-- /tmp/skyla-notes.md
+- The control verbs: `skyla next`, `prev`, `random`, `set PATH`, `restore`,
+  `current` and `list`.  The engine was the one thing on the desktop that could
+  not be told which picture to show, so every keybinding, bar button and
+  wallpaper picker kept a second program that wrote Skýla's settings file - the
+  file the desktop renders - and hoped the two never disagreed about whose
+  choice was on screen.  They are the front end's own words, so a caller that
+  used it keeps working.
+- The choice is recorded in =$XDG_STATE_HOME/skyla/current=, which the running
+  engine watches beside its settings file: a verb writes one line, the daemon
+  draws it, and the rotation carries on from there.  The rotation records what
+  it chose, so a rotation and a key that both moved leave the collection on the
+  same picture; recording the picture already recorded is not a write, so the
+  rotation cannot wake its own watch.
+- A recorded choice wins over =--current= and =#:current= at startup, and a
+  recorded picture that has since been deleted is not a choice at all: the
+  engine starts on the collection rather than on a file it cannot draw.
+
+** Verified
+
+- the verbs were run headless against a temporary collection and state
+  directory: =list=, =next=, =next= again, =set= a picture, =set= one that does
+  not exist (refused, exit 2), =current=, =restore=, and =--print-config=
+  unchanged
+- =cargo test=: 51 unit tests and 5 command-line tests; =cargo clippy
+  --all-targets= and =cargo fmt --check= clean
+
+** Not verified
+
+- a live session: the daemon's second watch is the same =gio::FileMonitor= its
+  settings watch already uses, and nothing here ran it against a compositor.
 
 * v0.4.3 (2026-11-30)
 
