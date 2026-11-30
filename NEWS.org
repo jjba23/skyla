@@ -12,6 +12,12 @@ This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioni
 
 Nothing yet. This is where the next release's entries will go.
 
+* v0.4.3 (2026-11-30)
+
+** Changed
+
+- The release logic is one ritual, the same in every project: `maak release' writes the copies, the notes, the commit, the tag, the push and the release on the forge.
+
 * v0.4.2 (2026-11-30)
 
 ** Changed
@@ -360,9 +366,3 @@ above says how to read them under the new name.
 - Not verified: a live reload on a compositor, and a package build through Nix
   or Guix.  The watch is the same GIO file monitor the sibling programs use, and
   the packaging installs the module where =scheme_paths()= looks for it.
-* 0.4.3 (2026-11-30)
-
-** Changed
-
-- The release logic is one ritual, the same in every project: `maak release' writes the copies, the notes, the commit, the tag, the push and the release on the forge.
-
