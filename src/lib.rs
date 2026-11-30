@@ -20,6 +20,7 @@ use gtk4 as gtk;
 
 pub mod cache;
 pub mod collection;
+pub mod control;
 pub mod guile;
 pub mod overlay;
 pub mod rotation;

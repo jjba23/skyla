@@ -26,7 +26,7 @@ use gtk4 as gtk;
 use skyla::overlay::{CaptionPosition, Colour, Overlay};
 use skyla::settings::{self, Config};
 use skyla::wallpaper::{Animation, Easing, Fit, KenBurns};
-use skyla::{Settings, VERSION, surface};
+use skyla::{Settings, VERSION, control, surface};
 
 const HELP: &str = "\
 skyla -- a standalone wallpaper engine for GTK4 Wayland desktops
@@ -64,6 +64,20 @@ Usage: skyla [OPTIONS]
   -h, --help                Show this help
   -V, --version             Show the version
 
+Change the picture the running engine shows:
+
+  skyla next|prev           step through the collection
+  skyla random              pick one that is not on the screen
+  skyla set PATH            show this picture
+  skyla restore             apply the recorded choice again
+  skyla current             print the picture on the screen
+  skyla list                print the collection
+
+These run without a display and without starting a second engine: the choice is
+written to $XDG_STATE_HOME/skyla/current, which the running engine watches, so a
+keybinding, a bar button or a program can change the background and the rotation
+carries on from what it chose.
+
 The settings file is Scheme: `(skyla! #:paths (list \"~/Pictures\") ...)`.
 Every flag above names the setting of the same name, and a flag given on the
 command line wins over the file.  A file that is missing leaves the defaults; a
@@ -75,7 +89,30 @@ The file is watched: saving it re-reads the wallpaper without a restart.
 const APPLICATION_ID: &str = "org.jointhefreeworld.skyla";
 
 fn main() -> ExitCode {
-    let options = match Options::parse(std::env::args().skip(1)) {
+    // A verb is the first argument and nothing else: `skyla next` is a picture,
+    // `skyla --interval 30` is the daemon.  It is stripped before the options
+    // are parsed so one parser serves both, and `set` takes its path with it -
+    // a bare file name is not an option, and the parser is right to refuse one.
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let verb = arguments
+        .first()
+        .filter(|word| control::is_verb(word))
+        .cloned();
+    let (verb_args, rest) = match &verb {
+        Some(word) => {
+            let operands = arguments[1..].to_vec();
+            let options = if word == "set" {
+                arguments.get(2..).unwrap_or_default().to_vec()
+            } else {
+                operands.clone()
+            };
+
+            (operands, options)
+        }
+        None => (Vec::new(), arguments),
+    };
+
+    let options = match Options::parse(rest.into_iter()) {
         Ok(options) => options,
         Err(message) => return usage_error(&message),
     };
@@ -116,6 +153,12 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    // A verb answers here, before GTK is started: the picture is recorded and
+    // the daemon that watches the record is the one that draws it.
+    if let Some(word) = verb {
+        return control::run(&word, &verb_args, &settings);
+    }
+
     let application = gtk::Application::builder()
         .application_id(APPLICATION_ID)
         .build();
@@ -125,6 +168,7 @@ fn main() -> ExitCode {
         guile: RefCell::new(guile),
         settings: RefCell::new(settings),
         watch: RefCell::new(None),
+        state_watch: RefCell::new(None),
     });
     let activate = Rc::clone(&daemon);
 
@@ -167,14 +211,34 @@ struct Daemon {
     /// The settings file's watch, so a save is picked up without a shell to say
     /// so.  Dropping the monitor stops the watch.
     watch: RefCell<Option<(gtk::gio::FileMonitor, gtk::glib::SignalHandlerId)>>,
+    /// The state file's watch: the picture a verb chose.  Two watches, because
+    /// they answer two questions - what the collection is, and which picture of
+    /// it is on screen.
+    state_watch: RefCell<Option<(gtk::gio::FileMonitor, gtk::glib::SignalHandlerId)>>,
 }
 
 impl Daemon {
     fn activate(self: &Rc<Self>, _application: &gtk::Application) {
-        let settings = self.settings.borrow().clone();
+        let mut settings = self.settings.borrow().clone();
+
+        // The recorded choice is what is on screen: a settings render names a
+        // start, and a person who pressed the key after that render has chosen
+        // something newer than it.
+        if let Some(chosen) = control::read_state() {
+            settings.current = Some(chosen);
+            *self.settings.borrow_mut() = settings.clone();
+        }
 
         surface::present(&self.application, &settings);
+
+        // Record the picture the start ended on, so `skyla next` walks from what
+        // the screen shows even if nothing has been chosen yet.
+        if let Some(shown) = surface::selected() {
+            let _ = control::record(&shown);
+        }
+
         self.watch();
+        self.watch_state();
     }
 
     /// Read the settings file again and draw what it describes.
@@ -229,6 +293,62 @@ impl Daemon {
         });
 
         *self.watch.borrow_mut() = Some((monitor, handler));
+    }
+
+    /// Watch the state file a verb writes, so `skyla next` from a keybinding or
+    /// a bar button changes the picture without a restart.
+    ///
+    /// It is a second watch rather than a second program: the choice is one
+    /// line in one file, and the daemon that reads it is the daemon that draws.
+    fn watch_state(self: &Rc<Self>) {
+        let Some(file) = control::state_file() else {
+            return;
+        };
+
+        let watched = gtk::gio::File::for_path(&file);
+        let monitor = match watched.monitor_file(
+            gtk::gio::FileMonitorFlags::NONE,
+            None::<&gtk::gio::Cancellable>,
+        ) {
+            Ok(monitor) => monitor,
+            Err(error) => {
+                eprintln!(
+                    "skyla: cannot watch {}: {error}; a verb needs a restart",
+                    file.display()
+                );
+
+                return;
+            }
+        };
+        let weak = Rc::downgrade(self);
+        let handler = monitor.connect_changed(move |_, _, _, _| {
+            if let Some(daemon) = weak.upgrade() {
+                daemon.show_recorded();
+            }
+        });
+
+        *self.state_watch.borrow_mut() = Some((monitor, handler));
+    }
+
+    /// Draw the picture the state file names, if it is not the one on screen.
+    ///
+    /// A record that names the picture already there is not a change, so this
+    /// returns instead of re-presenting: that is what keeps the daemon's own
+    /// rotation, which records what it chose, from presenting twice.
+    fn show_recorded(&self) {
+        let Some(chosen) = control::read_state() else {
+            return;
+        };
+
+        if surface::selected().as_deref() == Some(chosen.as_path()) {
+            return;
+        }
+
+        let mut settings = self.settings.borrow().clone();
+
+        settings.current = Some(chosen);
+        *self.settings.borrow_mut() = settings.clone();
+        surface::present(&self.application, &settings);
     }
 }
 

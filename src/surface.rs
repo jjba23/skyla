@@ -456,6 +456,10 @@ fn start_rotation(settings: &Settings) {
 
                 session.step = session.step.wrapping_add(1);
                 session.selected = path.clone();
+                // The engine's own rotation is a choice like any other, so it
+                // is recorded where `skyla next` reads it: a rotation and a key
+                // that both moved leave the collection on the same picture.
+                let _ = crate::control::record(&path);
 
                 Some((
                     session.settings.clone(),

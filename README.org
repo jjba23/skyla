@@ -590,6 +590,39 @@ skyla --config ~/work.scm --animation slide-left --animation-duration 800
 the wallpaper will use, under a comment naming the file it read. A file that
 raises exits with a failure instead of printing defaults that will not be used.
 
+** Changing the picture from outside
+
+The engine can be told which picture to show, so nothing else has to own that:
+
+#+begin_src sh
+skyla next        # the next picture in the collection
+skyla prev        # the one before it
+skyla random      # one that is not on the screen
+skyla set PATH    # this picture
+skyla restore     # apply the recorded choice again
+skyla current     # print the picture on the screen
+skyla list        # print the collection
+#+end_src
+
+Each verb is a short-lived process: it reads the same settings the wallpaper
+does, needs no display, and writes the chosen path to
+=$XDG_STATE_HOME/skyla/current= (with =~/.local/state= as the fallback). The
+running engine watches that file exactly as it watches its settings, so the
+picture changes without a restart, and its own rotation records what it chose -
+a rotation and a key that both moved leave the collection in the same place.
+Recording the picture already on screen is not a write, so the rotation never
+wakes its own watch.
+
+The recorded choice wins over =--current= and =#:current= at startup: a settings
+render names where to start, and a person who pressed the key after that render
+has chosen something newer than it. A recorded picture that has since been
+deleted is not a choice at all - the engine starts on the collection rather than
+on a file it cannot draw.
+
+This is what a compositor keybinding, a bar button or a wallpaper picker calls;
+it is why they no longer need a program of their own to write Skýla's settings
+file, which belongs to whichever renderer writes it.
+
 * Configuration
 
 ** Where the file lives
