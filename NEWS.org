@@ -12,6 +12,41 @@ This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioni
 
 Nothing yet. This is where the next release's entries will go.
 
+* v0.6.1 (2026-12-01)
+
+** Fixed
+
+- The picker's card had a translucent square around it instead of a soft
+  shadow. A layer surface clips at its own edge, and the shadow was reaching
+  further than the margin the surface keeps for it, so what should have been a
+  fade to the wallpaper was a straight cut with four corners. The margin is now
+  deep enough for the blur and the offset in the stylesheet (56 logical pixels,
+  with the shadow drawn in the 12 + 40 it needs), and the window's own
+  background is cleared with the same rule the card uses, so nothing but the
+  card and its shadow is painted on the surface. Verified on niri: a scanline
+  across the picker over a flat wallpaper reaches the wallpaper's own colour
+  smoothly instead of stepping to it, and a screenshot over a photograph shows
+  a rounded shadow with no square band.
+
+** Changed
+
+- The README is a proper front page: what the program is in five seconds, a
+  demo GIF of a running rotation (wipe, crossfade and iris with the trace
+  outline and the caption), a second GIF of the picker, an at-a-glance table,
+  the quick start before the long configuration reference, and every section
+  the old one had, rearranged rather than dropped. The version badge says
+  0.6.1; the examples that name a release name this one.
+
+** Verified
+
+- `cargo fmt --all --check`, `cargo clippy --all-targets --locked -- -D
+  warnings` and `cargo test --locked` on this tree: 58 library tests, 5 program
+  tests, and both harness-less binaries (the Scheme configuration and the
+  pixel-by-pixel rendering checks).
+- The picker on a live niri session (layer shell, `Overlay` layer, exclusive
+  keyboard) and in a nested compositor, at 1280×800 and at 2256×1503-scaled
+  outputs: the card is centred, the grid fills in, and the shadow is round.
+
 * v0.6.0 (2026-11-30)
 
 ** Added

@@ -5,25 +5,46 @@
 #+language: en
 #+options: toc:nil num:nil
 
-[[./badges/version-0.4.0.svg]] [[./badges/license-mit.svg]] [[./badges/rust-1.92+.svg]] [[./badges/gtk-4.18+.svg]] [[./badges/guile-3.0.svg]]
+[[./badges/version-0.6.1.svg]] [[./badges/license-mit.svg]] [[./badges/rust-1.92+.svg]] [[./badges/gtk-4.18+.svg]] [[./badges/guile-3.0.svg]]
 [[./badges/wayland-layer-shell.svg]] [[./badges/guix-guix-scm.svg]] [[./badges/nix-default-nix.svg]] [[./badges/cargo-test.svg]]
 
 #+attr_html: :width 900
 [[file:assets/skyla-banner.png]]
 
-* Welcome!
+* Skýla covers your desktop — and that is the whole job
 
-**Skýla owns your background.** One layer-shell surface per output, image and
-video wallpapers, fourteen transitions, a rotated collection, per-output hotplug
-handling — and it is configured by its own Scheme file, which it evaluates
-in-process with libguile. A session can start it with nothing but its name, and
-no shell is needed to evaluate a configuration for it. The command line still
-works and overrides the file.
+**Skýla owns your background.** One =wlr-layer-shell= surface per output, image
+and video wallpapers, fourteen transitions, a rotated collection, per-output
+hotplug handling — and it is configured by its own Scheme file, which it
+evaluates in-process with libguile. A session can start it with nothing but its
+name, and no shell is needed to evaluate a configuration for it. The command
+line still works and overrides the file.
 
 #+begin_quote
 *Skýla* (Icelandic, "to shelter, to cover") is a wallpaper that covers the
 desktop and shelters it from everything that would rather draw there.
 #+end_quote
+
+#+attr_html: :width 760
+[[file:assets/skyla-demo.gif]]
+
+#+begin_quote
+A rotation of a 4K collection, recorded from the running engine: a wipe, a
+crossfade and an iris (=circle=), the gold =trace= outline announcing the picture
+that is arriving, the caption naming it, and Ken Burns =drift= keeping the still
+pictures moving. Nothing in this GIF is a mock-up — it is the program drawing a
+real layer-shell surface. There is a [[*Choosing from a grid][second demo]] further down, of =skyla pick=.
+#+end_quote
+
+**The five-second version**
+
+|                          |                                                     |
+|--------------------------+-----------------------------------------------------|
+| *What it is*             | a small program that draws your desktop background   |
+| *Who it is for*          | anyone on a layer-shell Wayland compositor — sway, Hyprland, niri, river, wayfire — who wants a wallpaper that behaves |
+| *Why you want it*        | it is a program, not a plugin; it is configured in a real language; it reloads while it runs; and it never forgets your second monitor |
+| *How to start it*        | =skyla= — with no arguments at all, it shows =~/Pictures= and rotates every fifteen minutes |
+| *How to change it*       | write =~/.config/skyla/settings.scm=; save, and the wallpaper follows |
 
 It is a program, not a library host boundary: no plugin API, no dependency on a
 shell, no D-Bus negotiation to find out what colour the launcher wants today.
@@ -50,13 +71,17 @@ neither:
   picture that is on screen stays on screen unless the new configuration
   actually asks for a different one, and a save no longer rebuilds the windows
   or restarts a movie that did not change.
+- **It can be told what to show.** =skyla next=, =skyla prev=, =skyla random=,
+  =skyla set PATH= and =skyla pick= change the picture without touching the
+  configuration, so a compositor keybinding, a bar button or a grid of
+  thumbnails is enough.
 - **It degrades politely.** A missing settings file is not an error. A key from
   a newer Skýla is not an error. A file that raises is reported once and the
   wallpaper you already have keeps drawing.
 
 * Features
 
-**Backgrounds**
+** Backgrounds
 - One =wlr-layer-shell= surface per output, on the background layer, with an
   empty input region — clicks pass straight through to your desktop.
 - Images: =png=, =jpg=/=jpeg=, =webp=, =avif=, =gif=, =bmp=, =tif=/=tiff= and
@@ -65,7 +90,7 @@ neither:
   muted by default, looping forever.
 - Fit: =cover=, =contain= or =fill=, with the picture centred in the output.
 
-**Rotation**
+** Rotation
 - A collection built by walking your directories twelve levels deep, skipping
   hidden entries, refusing to follow directory symlinks, accepting file
   symlinks that resolve to a real file.
@@ -74,7 +99,7 @@ neither:
 - An interval of your choosing, from a second to a day, or =0= to stop the clock
   and keep the picture you like.
 
-**Transitions**
+** Transitions
 - Fourteen of them, in three families:
 
   | Family  | Names                                                       | What it does                       |
@@ -91,7 +116,7 @@ neither:
   sweep through the spare pixels =cover= leaves) and =drift= (both at once), so
   a still image never looks frozen. The cycle length is yours.
 
-**Highlights and captions**
+** Highlights and captions
 - An animated overlay for the picture that is arriving: =frame= (a rectangle
   that draws itself on, edge by edge), =trace= (a frame with a light running
   around it) or =corners= (four brackets growing out of the corners), in any
@@ -100,7 +125,7 @@ neither:
   size you set. Both fade in with the transition and out with it, so nothing
   stays on the desktop after the picture has settled.
 
-**Picking**
+** Picking
 - =skyla pick= opens the collection as a grid of thumbnails, floating in the
   middle of the screen over a card that is barely there, with the picture
   already on screen marked out of the grid. A click (or Enter on a focused
@@ -115,7 +140,7 @@ neither:
   a film icon, and pictures this machine cannot decode are still there to
   choose.
 
-**Configuration**
+** Configuration
 - The settings file is Scheme, and it is checked: a name the engine does not
   know (=#:animation 'crossfad=) is reported with the names that would have
   worked, instead of silently becoming the default.
@@ -125,7 +150,7 @@ neither:
   =skyla-pictures=, =skyla-config-dir=, =skyla-env=, and the name lists
   (=skyla-animations= and friends).
 
-**Performance**
+** Performance
 - Decoded pictures are cached (four of them, keyed by path, size and
   modification time), and the next rotation's picture is decoded ahead of time
   once the transition that is running has finished. A rotation therefore paints
@@ -136,7 +161,7 @@ neither:
 - Animations run at the compositor's own frame rate rather than at a fixed
   33 ms, and =#:fps= caps that again when battery matters more than smoothness.
 
-**Everything else**
+** Everything else
 - Hotplug handling: a monitor appears, disappears or changes resolution and the
   surface set is rebuilt once the monitor model settles — old decoders paused
   first, so nothing panics behind a destroyed window.
@@ -161,6 +186,11 @@ neither:
 
 Everything except the compositor and the GStreamer plugins is pulled in by the
 Guix and Nix recipes, so packaging users do not need to read that table twice.
+
+No compositor yet? Try =niri= or =sway=: both are packaged everywhere and both
+implement =wlr-layer-shell=. On GNOME or KDE, Skýla still runs — it draws an
+ordinary 960×540 window, which is exactly what a wallpaper on a compositor
+without layer shell can be.
 
 * Installation
 
@@ -253,10 +283,10 @@ sudo apt install build-essential cargo rustc pkg-config libgtk-4-dev \
                  libwayland-dev
 
 ln -s packaging/debian debian
-dpkg-buildpackage -b -uc -us        # -> ../skyla_0.4.0-1_amd64.deb
+dpkg-buildpackage -b -uc -us        # -> ../skyla_0.6.1-1_amd64.deb
 rm debian
 
-sudo apt install ../skyla_0.4.0-1_amd64.deb
+sudo apt install ../skyla_0.6.1-1_amd64.deb
 #+end_src
 
 The package recommends =gstreamer1.0-plugins-good= and
@@ -311,8 +341,8 @@ own source directory:
 #+begin_src sh
 topdir=$(mktemp -d)
 mkdir -p "$topdir/SOURCES"
-git archive --format=tar.gz --prefix=skyla-0.4.0/ \
-    -o "$topdir/SOURCES/skyla-0.4.0.tar.gz" HEAD
+git archive --format=tar.gz --prefix=skyla-0.6.1/ \
+    -o "$topdir/SOURCES/skyla-0.6.1.tar.gz" HEAD
 rpmbuild -bb --define "_topdir $topdir" packaging/opensuse/skyla.spec
 #+end_src
 
@@ -434,7 +464,7 @@ set of values the engine will really use, and needs no display:
 
 #+begin_src sh
 $ skyla --print-config
-/* skyla 0.4.0: /home/you/.config/skyla/settings.scm */
+/* skyla 0.6.1: /home/you/.config/skyla/settings.scm */
 Settings {
     enabled: true,
     paths: [
@@ -495,6 +525,16 @@ over it:
 | =live=      | 5 min, wipes and a defocus, drift, a running trace, captions  |
 | =minimal=   | 30 min, a short linear fade, nothing else                     |
 | =cinematic= | 10 min, crossfades and iris, a pan, corner brackets, captions |
+
+** 6. Change the picture without touching the file
+
+#+begin_src sh
+skyla next               # the next picture in the collection
+skyla pick               # ... or choose one from a grid of thumbnails
+#+end_src
+
+Both talk to the running engine through a file it watches, so nothing restarts
+and nothing flashes. The rest of the verbs are in [[*The command line][the command line]].
 
 * Running Skýla at login
 
@@ -638,6 +678,14 @@ This is what a compositor keybinding, a bar button or a wallpaper picker calls;
 it is why they no longer need a program of their own to write Skýla's settings
 file, which belongs to whichever renderer writes it.
 
+#+begin_src conf
+# ~/.config/niri/config.kdl -- next and pick from the compositor's own keys
+binds {
+    Mod+Shift+W { spawn "skyla" "next"; }
+    Mod+Shift+P { spawn "skyla" "pick"; }
+}
+#+end_src
+
 ** Choosing from a grid
 
 =skyla pick= is the same act with your eyes on it, and the one verb that wants
@@ -646,6 +694,15 @@ a display:
 #+begin_src sh
 skyla pick        # choose one from a floating grid of thumbnails
 #+end_src
+
+#+attr_html: :width 720
+[[file:assets/skyla-picker.gif]]
+
+#+begin_quote
+The picker over a running rotation: a centred =Overlay= surface, the collection
+as a grid, the picture already on screen marked out of the grid, and tiles
+filling in as they are decoded.
+#+end_quote
 
 It opens the collection as a grid in the middle of the screen, marks the picture
 that is on screen already, and waits. A click - or Enter on a focused tile, with
@@ -963,6 +1020,7 @@ program.
 | Build stops at =guile-3.0.pc=                                    | install Guile's development package, or fix =PKG_CONFIG_PATH=                   |
 | =--print-config= shows defaults even though a file exists         | the file is not at =$XDG_CONFIG_HOME/skyla/settings.scm=; pass =--config PATH=   |
 | =error[E0554]= or an edition-2024 complaint                       | the toolchain is older than Rust 1.92                                          |
+| =skyla pick= prints a path nobody clicked                         | another =skyla pick= is already open and was raised: Escape it, then try again  |
 
 Still stuck? Run =skyla --print-config= and attach it to the report — it names
 the settings file it read and every value the engine decided on. It also works
@@ -993,7 +1051,7 @@ publishing goes through one script:
 
 #+begin_src sh
 scripts/release.sh check       # do the manifests and the Void template agree?
-scripts/release.sh set-version 0.4.0
+scripts/release.sh set-version 0.6.1
 scripts/release.sh verify      # fmt, clippy, tests
 scripts/release.sh publish     # tag, tarball, checksum, GitHub release
 #+end_src
@@ -1015,7 +1073,7 @@ scripts/release.sh publish     # tag, tarball, checksum, GitHub release
 | =scheme/skyla/config.scm= | =(skyla config)=: =(skyla!)=, the presets and the checks |
 | =tests/config.rs=        | the settings language, read without a display        |
 | =tests/rendering.rs=     | the drawing, rendered and read back pixel by pixel   |
-| =assets/=                | the logo and the banner, as hand-written SVG and PNG |
+| =assets/=                | the logo, the banner and the demo GIFs, as hand-written SVG, PNG and GIF |
 | =default.nix=, =guix.scm=, =manifest.scm=, =channels.scm= | the Nix recipe, the Guix recipe, the development shell, the pinned Guix channels |
 | =packaging/= | the Debian, Void Linux, Arch and openSUSE recipes, one directory per family |
 | =scripts/= | =install.sh=, one staging path every recipe runs; =release.sh=, the release gate |
@@ -1110,6 +1168,10 @@ is still worth sending.
 - The drawing is a function of numbers (=paint()= and a =PaintJob=), not of a
   widget. Keep it that way: it is the only reason a transition can be tested at
   all.
+- A surface is only as large as its contents, and a shadow that reaches past
+  that edge is cut square by the compositor. Anything drawn outside a box —
+  =src/picker.rs= has the constants that hold the picker's shadow — needs the
+  margin to match it.
 - =NEWS.org= gets the entry as part of the change. "Verified" and "not
   verified" are both useful lines in it.
 - The README is Org and the assets are hand-written SVG in =assets/=; both are
@@ -1120,9 +1182,9 @@ is still worth sending.
 Try it on a compositor nobody has tried yet and say what happened. Translate the
 README. Draw a better logo — the current one is
 [[file:assets/skyla-logo.svg][=assets/skyla-logo.svg=]], drawn in a text editor by someone who is not a
-designer, and the project would be delighted to be shown a nicer one. Report a
-settings file that is legal Scheme but a confusing configuration. Give the
-documentation a fresh pair of eyes.
+designer, and the project would be delighted to be shown a nicer one. Record a
+better demo GIF. Report a settings file that is legal Scheme but a confusing
+configuration. Give the documentation a fresh pair of eyes.
 
 * Changelog
 
@@ -1139,7 +1201,8 @@ project follows [[https://semver.org/spec/v2.0.0.html][Semantic Versioning]].
   [[https://gitlab.gnome.org/wroyca/gtk4-layer-shell][gtk4-layer-shell]] puts them where a wallpaper belongs;
   [[https://www.gnu.org/software/guile/][GNU Guile]] evaluates the settings file;
   [[https://gdk-pixbuf.gnome.org/][gdk-pixbuf]] decodes the pictures.
-- The logo and banner are original SVG, MIT licensed like everything else.
+- The logo, the banner and the demo GIFs are original, MIT licensed like
+  everything else.
 
 * License
 

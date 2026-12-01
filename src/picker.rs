@@ -73,8 +73,14 @@ const TILE_SLACK: i32 = 4;
 /// The margin is part of the surface, and the surface is exactly as large as
 /// its contents: without it there would be nowhere for the shadow to fall, and
 /// a Wayland surface clips at its own edge.
+///
+/// It has to be at least as deep as the shadow reaches -- the blur plus the
+/// offset -- because a clipped shadow does not stop at nothing: it stops at a
+/// straight line, and a rounded card with a square translucent band around it
+/// is what that looks like.  The `box-shadow` on `.skyla-picker-card` below,
+/// an offset of 12 and a blur of 40, is what this margin is sized to hold.
 const CARD_PADDING: i32 = 16;
-const SHADOW_MARGIN: i32 = 24;
+const SHADOW_MARGIN: i32 = 56;
 
 /// The gap between the header and the grid.
 const CARD_SPACING: i32 = 10;
@@ -104,16 +110,22 @@ const BATCH: usize = 8;
 /// itself paints nothing, which is what leaves the corners and the margin
 /// around the card transparent.
 const CSS: &str = "
-window.skyla-picker-window {
+window.skyla-picker-window,
+window.skyla-picker-window.background {
   background-color: transparent;
   background-image: none;
+  border: none;
+  box-shadow: none;
 }
 
 .skyla-picker-card {
   background-color: alpha(#0d0f14, 0.93);
   border: 1px solid alpha(#ffffff, 0.07);
   border-radius: 20px;
-  box-shadow: 0 22px 56px alpha(#000000, 0.45);
+  /* The blur and the downward offset together stay inside SHADOW_MARGIN, so
+     the shadow fades into the wallpaper instead of being cut off square by the
+     edge of the surface it is drawn on. */
+  box-shadow: 0 12px 40px alpha(#000000, 0.42);
   padding: 16px;
 }
 
