@@ -12,6 +12,12 @@ This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioni
 
 Nothing yet. This is where the next release's entries will go.
 
+* v0.6.2 (2026-12-02)
+
+** Changed
+
+- Builds against Guix master at ecbebf72; nothing else changed.
+
 * v0.6.1 (2026-12-01)
 
 ** Fixed
