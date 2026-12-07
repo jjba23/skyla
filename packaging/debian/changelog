@@ -1,3 +1,9 @@
+skyla (0.7.1-1) unstable; urgency=medium
+
+  * Pin Guix master.
+
+ -- Josep Bigorra <jjbigorra@gmail.com>  Mon, 07 Dec 2026 17:43:41 +0100
+
 skyla (0.7.0-1) unstable; urgency=medium
 
   * The picker's thumbnails are kept on disk under $XDG_CACHE_HOME/skyla/thumbnails and warmed by the running wallpaper, so `skyla pick` opens a collection from the cache instead of decoding it again.
