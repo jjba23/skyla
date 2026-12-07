@@ -5,7 +5,7 @@
 #+language: en
 #+options: toc:nil num:nil
 
-[[./badges/version-0.6.1.svg]] [[./badges/license-mit.svg]] [[./badges/rust-1.92+.svg]] [[./badges/gtk-4.18+.svg]] [[./badges/guile-3.0.svg]]
+[[./badges/version-0.7.0.svg]] [[./badges/license-mit.svg]] [[./badges/rust-1.92+.svg]] [[./badges/gtk-4.18+.svg]] [[./badges/guile-3.0.svg]]
 [[./badges/wayland-layer-shell.svg]] [[./badges/guix-guix-scm.svg]] [[./badges/nix-default-nix.svg]] [[./badges/cargo-test.svg]]
 
 #+attr_html: :width 900
@@ -139,6 +139,12 @@ neither:
   hundreds of pictures opens at once and fills in as you look at it. Videos get
   a film icon, and pictures this machine cannot decode are still there to
   choose.
+- Those thumbnails are then kept, one small PNG each, under
+  =$XDG_CACHE_HOME/skyla/thumbnails= (or =~/.cache/skyla/thumbnails=), and the
+  running wallpaper warms them while it has nothing else to do — so pressing the
+  key a second time paints the grid from disk instead of decoding the
+  collection again. A picture you edit is a different entry and is decoded once
+  more; the cache prunes itself past two thousand thumbnails.
 
 ** Configuration
 - The settings file is Scheme, and it is checked: a name the engine does not
@@ -283,10 +289,10 @@ sudo apt install build-essential cargo rustc pkg-config libgtk-4-dev \
                  libwayland-dev
 
 ln -s packaging/debian debian
-dpkg-buildpackage -b -uc -us        # -> ../skyla_0.6.1-1_amd64.deb
+dpkg-buildpackage -b -uc -us        # -> ../skyla_0.7.0-1_amd64.deb
 rm debian
 
-sudo apt install ../skyla_0.6.1-1_amd64.deb
+sudo apt install ../skyla_0.7.0-1_amd64.deb
 #+end_src
 
 The package recommends =gstreamer1.0-plugins-good= and
@@ -341,8 +347,8 @@ own source directory:
 #+begin_src sh
 topdir=$(mktemp -d)
 mkdir -p "$topdir/SOURCES"
-git archive --format=tar.gz --prefix=skyla-0.6.1/ \
-    -o "$topdir/SOURCES/skyla-0.6.1.tar.gz" HEAD
+git archive --format=tar.gz --prefix=skyla-0.7.0/ \
+    -o "$topdir/SOURCES/skyla-0.7.0.tar.gz" HEAD
 rpmbuild -bb --define "_topdir $topdir" packaging/opensuse/skyla.spec
 #+end_src
 
@@ -464,7 +470,7 @@ set of values the engine will really use, and needs no display:
 
 #+begin_src sh
 $ skyla --print-config
-/* skyla 0.6.1: /home/you/.config/skyla/settings.scm */
+/* skyla 0.7.0: /home/you/.config/skyla/settings.scm */
 Settings {
     enabled: true,
     paths: [
@@ -715,6 +721,20 @@ The card is an undecorated =Overlay= layer surface anchored to nothing, which is
 how the protocol says "centred on the output": a tiling layout never sees it.
 Where layer shell is not available it is a plain window, and where the
 collection is large the grid scrolls inside it.
+
+The tiles are kept between openings. A thumbnail is written to
+=$XDG_CACHE_HOME/skyla/thumbnails= under a name hashed from the picture's path,
+its modification time, its length and the size the tile draws it at, so an
+edited picture or a different display scale is a new entry and never a mistake;
+writes are a rename, so a picker reading the cache while the daemon fills it
+never sees half a thumbnail. The daemon is what fills it — the rows a picker
+shows before it scrolls right after the wallpaper appears, the rest of the
+collection one every three quarters of a second — which is why =skyla pick=
+opens a warm collection without decoding anything. Measured on 20 4K JPEGs: 74.5
+ms to decode and store a thumbnail, 1.0 ms to read one back.
+
+Deleting that directory is always safe: it is a cache, and the next opening
+fills it again.
 
 * Configuration
 
@@ -1051,7 +1071,7 @@ publishing goes through one script:
 
 #+begin_src sh
 scripts/release.sh check       # do the manifests and the Void template agree?
-scripts/release.sh set-version 0.6.1
+scripts/release.sh set-version 0.7.0
 scripts/release.sh verify      # fmt, clippy, tests
 scripts/release.sh publish     # tag, tarball, checksum, GitHub release
 #+end_src
@@ -1067,6 +1087,7 @@ scripts/release.sh publish     # tag, tarball, checksum, GitHub release
 | =src/picker.rs=          | the picker: the grid of thumbnails, and one click to choose |
 | =src/collection.rs=, =src/rotation.rs= | the collection and its playlist              |
 | =src/cache.rs=           | the decoded pictures kept for the next rotation      |
+| =src/thumbs.rs=          | the picker's thumbnails, kept on disk between openings |
 | =src/wallpaper.rs=       | the transition arithmetic: animations, easings, fit, Ken Burns |
 | =src/overlay.rs=         | the outline and the caption: geometry, colours, names |
 | =src/wallpaper_view.rs=  | the widget: paints a `PaintJob`, and nothing else    |
@@ -1084,19 +1105,20 @@ scripts/release.sh publish     # tag, tarball, checksum, GitHub release
 #+begin_src sh
 cargo fmt --all                                        # keep the diff quiet
 cargo clippy --all-targets --locked -- -D warnings     # no warnings, at all
-cargo test --locked                                    # 58 library, 5 program, 2 binaries
+cargo test --locked                                    # 65 library, 5 program, 2 binaries
 #+end_src
 
 =scripts/release.sh verify= runs all three in the order a release uses them.
 
 The test suites:
 
-- *58 library tests* — the settings decoder and its bounds, the transition
+- *65 library tests* — the settings decoder and its bounds, the transition
   arithmetic (every animation, every easing, every Ken Burns mode), the overlay
   geometry and colour parsing, the collection and the playlist, the monitor
-  signature, the cache keys, the picker's layout arithmetic (a card is never
-  wider than its output, and never too narrow for the columns it asks for), and
-  the Scheme literal escaping.
+  signature, the cache keys, the thumbnail cache (its names, its round trip, its
+  pruning), the picker's layout arithmetic (a card is never wider than its
+  output, and never too narrow for the columns it asks for), and the Scheme
+  literal escaping.
 - *5 program tests* — argument parsing, overrides, and the rule that a flag
   beats the file while the file beats the defaults.
 - *a =config= test binary* (=harness = false=) — it reads a complete settings

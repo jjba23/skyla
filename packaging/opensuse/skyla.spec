@@ -16,7 +16,7 @@
 #
 
 Name:           skyla
-Version:        0.6.2
+Version:        0.7.0
 Release:        0
 Summary:        Wallpaper engine for Wayland, written in Rust, GTK4 and GNU Guile Scheme
 License:        MIT
@@ -95,6 +95,8 @@ scripts/install.sh --prefix /usr --destdir %{buildroot} --no-build
 %{_datadir}/guile/site/3.0/skyla
 
 %changelog
+* Mon Dec 07 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.7.0
+- The picker's thumbnails are kept on disk under $XDG_CACHE_HOME/skyla/thumbnails and warmed by the running wallpaper, so `skyla pick` opens a collection from the cache instead of decoding it again.
 * Wed Dec 02 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.6.2
 - Builds against Guix master at ecbebf72; nothing else changed.
 * Mon Nov 30 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.6.0

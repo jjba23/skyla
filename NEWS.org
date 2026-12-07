@@ -12,6 +12,62 @@ This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioni
 
 Nothing yet. This is where the next release's entries will go.
 
+* v0.7.0 (2026-12-07)
+
+** Added
+
+- The picker's thumbnails are kept on disk, one small PNG each, under
+  =$XDG_CACHE_HOME/skyla/thumbnails= (falling back to =~/.cache=). A thumbnail's
+  name is a hash of the picture's path, modification time, length and the size
+  the tile draws it at, so a picture edited in place is a name the cache has
+  never seen and a display at another scale asks for a size nobody has stored
+  instead of being handed a blur. A write is a temporary file beside the final
+  name and a rename over it, so a picker reading the cache while the daemon
+  fills it sees a whole thumbnail or no thumbnail; the cache prunes itself past
+  two thousand entries, and a machine with nowhere to put a cache decodes
+  thumbnails exactly as it did before.
+- The daemon warms that cache, because it is the one process that is running
+  while nobody is asking for anything: the rows a picker shows before it scrolls
+  are stored in the four seconds after the wallpaper appears, and the rest of
+  the collection follows one thumbnail every three quarters of a second. A
+  collection already stored is walked past in a single turn, and the sweep
+  leaves no timer behind when it is done.
+
+** Changed
+
+- =skyla pick= reads its tiles from that cache instead of decoding the
+  collection again, which is what makes opening it a second time immediate.
+  Measured on 20 4K JPEGs: 74.5 ms to decode and store a thumbnail, 1.0 ms to
+  read one back. Nothing else about the picker changed -- the same grid, the
+  same batching, the same recorded choice, and it still opens with no daemon
+  running (it fills the cache itself as it goes).
+
+** Verified
+
+- =cargo fmt --all --check=, =cargo clippy --all-targets --locked -- -D
+  warnings= and =cargo test --locked= on this tree: 65 library tests (7 of them
+  new -- a thumbnail's name follows the picture and the size, a warm thumbnail
+  round-trips, an undecodable picture stores nothing, pruning keeps the cache at
+  its capacity, and the size a tile asks for), 5 program tests, and both
+  harness-less binaries.
+- The daemon's sweep, in an isolated X server and session bus with
+  =XDG_CACHE_HOME= pointed at a scratch directory: 20 4K JPEGs were all stored
+  within six seconds of the wallpaper appearing, one file each, at the size the
+  picker asks for.
+- The picker's two openings against that collection: the first stored exactly
+  the nine thumbnails the cache was missing and left the eleven already there
+  untouched (same mtimes); the second rewrote nothing at all, so every tile came
+  from the cache.
+
+** Not verified
+
+- a picker on a live Wayland/niri session: this release changes how a tile's
+  texture is produced, and the surface, the layout and the recorded choice are
+  the ones v0.6.1 shipped.
+- the first opening on a machine that has never run a daemon: it decodes a batch
+  per main-loop turn as it always did, fills the cache as it goes, and the
+  opening after that reads files.
+
 * v0.6.2 (2026-12-02)
 
 ** Changed
