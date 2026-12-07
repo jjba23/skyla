@@ -27,6 +27,7 @@ pub mod picker;
 pub mod rotation;
 pub mod settings;
 pub mod surface;
+pub mod thumbs;
 pub mod wallpaper;
 pub mod wallpaper_view;
 

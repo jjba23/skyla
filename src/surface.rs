@@ -20,7 +20,14 @@
 //! *A decode is the expensive part.*  [`crate::cache`] holds the last few
 //! decoded pictures, and after a change (once the transition is over) the next
 //! rotation's picture is decoded ahead of time, so a rotation paints a texture
-//! it already has instead of making the main loop wait for a 4K JPEG.
+//! it already has instead of making the main loop wait for a 4K JPEG.  The same
+//! argument, one size down, is why this module also warms the picker's
+//! thumbnails ([`crate::thumbs`]): the wallpaper daemon is the one process that
+//! is running while nobody is asking for anything, so it is the one that can
+//! spend a few milliseconds on the pictures `skyla pick` would draw -- a screen's
+//! worth in the seconds after it starts, the rest of the collection a thumbnail
+//! at a time -- and a picker that opens reads files instead of decoding
+//! photographs.
 //!
 //! The surface set follows the outputs the way C's `sync_surfaces` does.  The
 //! outputs are signed as `CONNECTOR:WxH;` in model order; a hotplug or a
@@ -46,7 +53,9 @@ use crate::cache::{Media, TextureCache};
 use crate::collection::collect;
 use crate::layer_shell_available;
 use crate::overlay::caption_for;
+use crate::picker;
 use crate::rotation::Playlist;
+use crate::thumbs;
 use crate::wallpaper::{Animation, Kind, kind_for_path};
 use crate::wallpaper_view::SkylaWallpaperView;
 
@@ -67,6 +76,8 @@ thread_local! {
     static CACHE: RefCell<TextureCache> = const { RefCell::new(TextureCache::new()) };
     /// The decode of the next picture, waiting until the transition is over.
     static PRELOAD: RefCell<Option<glib::SourceId>> = const { RefCell::new(None) };
+    /// The sweep that keeps the picker's thumbnails warm.
+    static THUMBS: RefCell<Option<glib::SourceId>> = const { RefCell::new(None) };
 }
 
 struct Surface {
@@ -133,6 +144,7 @@ pub fn needs_rebuild(previous: Option<&str>, outputs: &[Output], surfaces: usize
 pub fn clear() {
     stop_rotation();
     stop_preload();
+    stop_thumbnails();
 
     MONITORS.with(|slot| {
         if let Some((model, handler)) = slot.borrow_mut().take() {
@@ -186,6 +198,15 @@ pub fn present(application: &gtk::Application, settings: &Settings) {
         return;
     }
 
+    // What `skyla pick` would draw, in the collection's own order: a thumbnail
+    // is a picture a tile shows, and no collection warms more tiles than the
+    // picker has.
+    let pickable: Vec<PathBuf> = items
+        .iter()
+        .filter(|item| item.kind != Kind::Video)
+        .map(|item| item.path.clone())
+        .take(picker::MAX_TILES)
+        .collect();
     let mut playlist = Playlist::new(items, settings.video, seed());
 
     playlist.resolve(settings.current.as_deref());
@@ -240,6 +261,7 @@ pub fn present(application: &gtk::Application, settings: &Settings) {
     }
 
     schedule_preload(&playlist, settings);
+    schedule_thumbnails(pickable, thumbnail_scale(&outputs));
 }
 
 /// Update the surfaces that are already up.  Returns false when there is
@@ -517,6 +539,140 @@ fn schedule_preload(playlist: &Rc<RefCell<Playlist>>, settings: &Settings) {
     });
 
     PRELOAD.with(|slot| *slot.borrow_mut() = Some(source));
+}
+
+/// How many thumbnails are warmed back to back: enough to fill the rows a
+/// picker shows before it scrolls, at six columns a row and a card four rows
+/// tall.  These are the tiles a person sees the moment the picker opens, so
+/// they are the ones that have to be ready within a few seconds of a session
+/// starting.
+const THUMBNAIL_BURST: usize = 24;
+
+/// How long the daemon waits between the thumbnails of that first screenful.
+/// Long enough for a frame to be painted between two decodes, short enough that
+/// the whole burst takes about four seconds.
+const THUMBNAIL_STRIDE: Duration = Duration::from_millis(150);
+
+/// How long it waits between the thumbnails after that.
+///
+/// A decode happens on the main thread, so it is a frame that waits for it: the
+/// long tail of a big collection is warmed slowly on purpose.  Three quarters
+/// of a second apart is a few percent of one core, and takes five minutes for
+/// four hundred pictures -- five minutes of one session, against a picker that
+/// opens immediately for the rest of it.
+const THUMBNAIL_PAUSE: Duration = Duration::from_millis(750);
+
+/// One walk over the collection, storing the thumbnails the cache is missing.
+struct ThumbnailSweep {
+    pictures: Vec<PathBuf>,
+    /// The size the picker will ask for, in device pixels.
+    width: i32,
+    height: i32,
+    /// How many thumbnails this sweep has stored.
+    stored: Cell<usize>,
+    /// Where the next scan for a missing thumbnail starts.
+    next: Cell<usize>,
+}
+
+impl ThumbnailSweep {
+    /// Store the next thumbnail the cache does not have, and say whether there
+    /// is any of the collection left to look at.
+    ///
+    /// A picture already stored costs a lookup, not a decode, and the scan
+    /// resumes where the last one stopped: a warm collection is walked past in
+    /// one turn and the sweep ends there.
+    fn warm_next(&self) -> bool {
+        let start = self.next.get();
+        let missing = self
+            .pictures
+            .iter()
+            .enumerate()
+            .skip(start)
+            .find(|(_, picture)| !thumbs::holds(picture, self.width, self.height));
+        let Some((index, picture)) = missing else {
+            return false;
+        };
+
+        thumbs::warm(picture, self.width, self.height);
+        self.next.set(index + 1);
+        self.stored.set(self.stored.get() + 1);
+
+        true
+    }
+
+    /// How long to wait before the next one.
+    fn pause(&self) -> Duration {
+        if self.stored.get() < THUMBNAIL_BURST {
+            THUMBNAIL_STRIDE
+        } else {
+            THUMBNAIL_PAUSE
+        }
+    }
+}
+
+/// The scale the picker will draw its tiles at.
+///
+/// It sizes itself for the first output the display reports, so that is the
+/// scale this warms: a thumbnail stored for a 2x screen is not a picture a 1x
+/// picker has ever asked for, and warming the wrong one is work nobody uses.
+fn thumbnail_scale(outputs: &[(gtk::gdk::Monitor, Output)]) -> i32 {
+    outputs
+        .first()
+        .map_or(1, |(monitor, _)| monitor.scale_factor())
+}
+
+/// Turn the collection into picker thumbnails a few at a time, while the
+/// wallpaper has nothing else to do.
+///
+/// This is the "active" half of the picker's cache: a session starts the
+/// daemon, the daemon spends a handful of milliseconds every so often on the
+/// pictures a picker would show, and by the time a key opens the picker there is
+/// nothing left to decode.
+fn schedule_thumbnails(pictures: Vec<PathBuf>, scale: i32) {
+    stop_thumbnails();
+
+    if pictures.is_empty() {
+        return;
+    }
+
+    let (width, height) = picker::thumbnail_size(scale);
+
+    arm_thumbnails(&Rc::new(ThumbnailSweep {
+        pictures,
+        width,
+        height,
+        stored: Cell::new(0),
+        next: Cell::new(0),
+    }));
+}
+
+/// Wait a turn, warm one thumbnail, and come back for the next.
+///
+/// One source per thumbnail rather than a timer that ticks forever: a sweep
+/// with nothing left to do leaves no timer behind on a desktop that is only
+/// watching a wallpaper.
+fn arm_thumbnails(sweep: &Rc<ThumbnailSweep>) {
+    let sweep = Rc::clone(sweep);
+    let pause = sweep.pause();
+    let source = glib::timeout_add_local(pause, move || {
+        if sweep.warm_next() {
+            arm_thumbnails(&sweep);
+        } else {
+            THUMBS.with(|slot| *slot.borrow_mut() = None);
+        }
+
+        glib::ControlFlow::Break
+    });
+
+    THUMBS.with(|slot| *slot.borrow_mut() = Some(source));
+}
+
+fn stop_thumbnails() {
+    THUMBS.with(|slot| {
+        if let Some(source) = slot.borrow_mut().take() {
+            crate::remove_source(source);
+        }
+    });
 }
 
 /// Destroy every background, cleaning up its media first.  A video stream is

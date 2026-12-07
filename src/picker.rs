@@ -29,7 +29,10 @@
 //! *A big collection still opens at once.*  Tiles are built a batch per main
 //! loop turn: the window is on screen before the first thumbnail is decoded,
 //! and a folder of four hundred photographs fills in as you look at it instead
-//! of freezing the moment it opens.
+//! of freezing the moment it opens.  The thumbnails themselves are kept on disk
+//! by [`crate::thumbs`], and the daemon warms them while nothing else is
+//! happening, so the second opening of the picker reads four hundred small PNGs
+//! instead of decoding four hundred photographs again.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -101,6 +104,11 @@ pub const MAX_TILES: usize = 400;
 /// How many tiles are built per main loop turn, so the window paints between
 /// batches instead of waiting for the last thumbnail of the collection.
 const BATCH: usize = 8;
+
+/// The highest display scale a tile's thumbnail is decoded at.  Past this a
+/// preview would be larger than the screen it is drawn on, and the cache would
+/// be holding photographs to draw postage stamps.
+const MAX_SCALE: i32 = 4;
 
 /// The picker's own stylesheet.
 ///
@@ -590,7 +598,7 @@ fn tile(picture: &Path, shown: bool, scale: i32) -> gtk::Widget {
 
     let preview = match kind_for_path(picture) {
         Kind::Video => placeholder("video-x-generic-symbolic"),
-        _ => match thumbnail(picture, width, height, scale) {
+        _ => match thumbnail(picture, scale) {
             Some(texture) => {
                 let image = gtk::Picture::builder()
                     .content_fit(gtk::ContentFit::Cover)
@@ -643,16 +651,34 @@ fn placeholder(icon: &str) -> gtk::Widget {
     holder.upcast()
 }
 
+/// The size a tile's thumbnail is decoded and stored at, in device pixels, on a
+/// display of `scale`.
+///
+/// The picker and the daemon both ask this question, and they have to get the
+/// same answer: a thumbnail warmed at one size is a picture the other one has
+/// never seen.  It is the tile's own drawing area, scaled, and clamped so that
+/// a 3x laptop does not ask for a preview the size of a wallpaper.
+pub fn thumbnail_size(scale: i32) -> (i32, i32) {
+    let scale = scale.clamp(1, MAX_SCALE);
+
+    (
+        (TILE_WIDTH - 2 * TILE_PADDING) * scale,
+        (TILE_HEIGHT - 2 * TILE_PADDING) * scale,
+    )
+}
+
 /// Decode `picture` at the size a tile shows it, which is what keeps a
 /// collection's worth of thumbnails out of the hundreds of megabytes: the
 /// scale is asked for before the decode, not after it.
-fn thumbnail(picture: &Path, width: i32, height: i32, scale: i32) -> Option<gtk::gdk::Texture> {
-    let scale = scale.max(1);
-    let pixbuf =
-        gdk_pixbuf::Pixbuf::from_file_at_scale(picture, width * scale, height * scale, true)
-            .ok()?;
+///
+/// A thumbnail that is already in [`crate::thumbs`] is read back instead of
+/// decoded, which is the whole of what makes a second opening of the picker
+/// immediate -- and the daemon warms the cache, so the first one after a
+/// session starts is usually reading files as well.
+fn thumbnail(picture: &Path, scale: i32) -> Option<gtk::gdk::Texture> {
+    let (width, height) = thumbnail_size(scale);
 
-    Some(gtk::gdk::Texture::for_pixbuf(&pixbuf))
+    crate::thumbs::texture(picture, width, height)
 }
 
 /// The picker's stylesheet, added at application priority so it refines the
@@ -774,6 +800,19 @@ mod tests {
         assert_eq!(layout.columns, 1);
         assert_eq!(layout.width, 320);
         assert_eq!(layout.height, 200);
+    }
+
+    #[test]
+    fn a_thumbnail_is_the_tile_at_the_display_scale() {
+        let (width, height) = thumbnail_size(1);
+
+        assert_eq!((width, height), (164, 96));
+        assert_eq!(thumbnail_size(2), (328, 192), "a 2x output wants a 2x tile");
+        // A display that reports no scale, and one that reports more than the
+        // cache is willing to store, are both answered inside the range.
+        assert_eq!(thumbnail_size(0), (width, height));
+        assert_eq!(thumbnail_size(-3), (width, height));
+        assert_eq!(thumbnail_size(9), thumbnail_size(MAX_SCALE));
     }
 
     #[test]
