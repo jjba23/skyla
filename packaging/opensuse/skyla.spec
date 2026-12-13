@@ -16,7 +16,7 @@
 #
 
 Name:           skyla
-Version:        0.7.1
+Version:        0.7.2
 Release:        0
 Summary:        Wallpaper engine for Wayland, written in Rust, GTK4 and GNU Guile Scheme
 License:        MIT
@@ -95,6 +95,9 @@ scripts/install.sh --prefix /usr --destdir %{buildroot} --no-build
 %{_datadir}/guile/site/3.0/skyla
 
 %changelog
+* Sun Dec 13 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.7.2
+- `#:wallpapers` gives one output a picture or a collection of its own, by connector; every output it does not name keeps the shared wallpaper, and `--wallpaper CONNECTOR=PATH` is the flag spelling.
+- A resolution or scale change on an output that stays connected rebuilds the surfaces, noticed through the monitor's own geometry and invalidate signals and a slow signature check, and a rebuild carries over what each output was showing.
 * Mon Dec 07 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.7.1
 - Pin Guix master.
 * Mon Dec 07 2026 Josep Bigorra <jjbigorra@gmail.com> - 0.7.0

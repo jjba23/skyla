@@ -26,7 +26,7 @@ use gtk4 as gtk;
 use skyla::overlay::{CaptionPosition, Colour, Overlay};
 use skyla::settings::{self, Config};
 use skyla::wallpaper::{Animation, Easing, Fit, KenBurns};
-use skyla::{Settings, VERSION, control, picker, surface};
+use skyla::{MonitorWallpaper, Settings, VERSION, control, picker, surface};
 
 const HELP: &str = "\
 skyla -- a standalone wallpaper engine for GTK4 Wayland desktops
@@ -36,6 +36,9 @@ Usage: skyla [OPTIONS]
   --config PATH             Read this Scheme settings file
                             (default: $XDG_CONFIG_HOME/skyla/settings.scm)
   --path DIR                Add a wallpaper directory (repeatable)
+  --wallpaper CONNECTOR=PATH
+                            Show PATH on this output (repeatable); every
+                            output not named keeps the shared wallpaper
   --current FILE            Start with FILE
   --interval SECONDS        Rotation interval, 0 disables it (default 900)
   --shuffle / --no-shuffle  Shuffle the rotation (default on)
@@ -384,6 +387,7 @@ struct Options {
 struct Overrides {
     enabled: Option<bool>,
     paths: Option<Vec<PathBuf>>,
+    wallpapers: Option<Vec<MonitorWallpaper>>,
     current: Option<PathBuf>,
     interval_seconds: Option<u32>,
     shuffle: Option<bool>,
@@ -437,6 +441,11 @@ impl Options {
                     .get_or_insert_with(Vec::new)
                     .push(PathBuf::from(value()?)),
                 "--current" => options.overrides.current = Some(PathBuf::from(value()?)),
+                "--wallpaper" => options
+                    .overrides
+                    .wallpapers
+                    .get_or_insert_with(Vec::new)
+                    .push(parse_wallpaper(&value()?, &name)?),
                 "--interval" => {
                     options.overrides.interval_seconds = Some(parse_number(&value()?, &name)?)
                 }
@@ -538,6 +547,18 @@ impl Overrides {
             settings.paths = paths.clone();
         }
 
+        // A per-output flag adds to what the file configured: `--wallpaper` on
+        // the same connector is the flag winning, which is what every other
+        // flag does.
+        if let Some(wallpapers) = self.wallpapers.as_ref() {
+            for wallpaper in wallpapers {
+                settings
+                    .wallpapers
+                    .retain(|existing| !existing.is_for(&wallpaper.monitor));
+                settings.wallpapers.push(wallpaper.clone());
+            }
+        }
+
         if self.current.is_some() {
             settings.current = self.current.clone();
         }
@@ -614,6 +635,38 @@ impl Overrides {
             settings.preload = preload;
         }
     }
+}
+
+/// `--wallpaper CONNECTOR=PATH`: one output's own picture, which is the command
+/// line's spelling of one `#:wallpapers` entry.
+///
+/// A leading `~` is the user's home directory here too: no shell expands it, and
+/// a path typed at a terminal should mean what it means in the settings file.
+fn parse_wallpaper(value: &str, option: &str) -> Result<MonitorWallpaper, String> {
+    let (monitor, picture) = value
+        .split_once('=')
+        .ok_or_else(|| format!("'{option}' needs CONNECTOR=PATH, not '{value}'"))?;
+    let monitor = monitor.trim();
+
+    if monitor.is_empty() || picture.trim().is_empty() {
+        return Err(format!("'{option}' needs CONNECTOR=PATH, not '{value}'"));
+    }
+
+    Ok(MonitorWallpaper {
+        monitor: monitor.to_owned(),
+        paths: Vec::new(),
+        current: Some(expand_home(picture.trim())),
+    })
+}
+
+fn expand_home(path: &str) -> PathBuf {
+    if let Some(rest) = path.strip_prefix("~/")
+        && let Some(home) = std::env::var_os("HOME").filter(|value| !value.is_empty())
+    {
+        return PathBuf::from(home).join(rest);
+    }
+
+    PathBuf::from(path)
 }
 
 fn parse_number(value: &str, option: &str) -> Result<u32, String> {
@@ -759,6 +812,9 @@ mod tests {
             "--path",
             "/a",
             "--path=/b",
+            "--wallpaper",
+            "eDP-1=/c.png",
+            "--wallpaper=HDMI-A-1=/d.png",
             "--current",
             "/c.png",
             "--interval",
@@ -801,6 +857,21 @@ mod tests {
         assert_eq!(
             settings.paths,
             vec![PathBuf::from("/a"), PathBuf::from("/b")]
+        );
+        assert_eq!(
+            settings.wallpapers,
+            vec![
+                MonitorWallpaper {
+                    monitor: "eDP-1".to_owned(),
+                    paths: Vec::new(),
+                    current: Some(PathBuf::from("/c.png")),
+                },
+                MonitorWallpaper {
+                    monitor: "HDMI-A-1".to_owned(),
+                    paths: Vec::new(),
+                    current: Some(PathBuf::from("/d.png")),
+                },
+            ]
         );
         assert_eq!(settings.current, Some(PathBuf::from("/c.png")));
         assert_eq!(settings.interval_seconds, 30);
@@ -866,6 +937,41 @@ mod tests {
     }
 
     #[test]
+    fn a_wallpaper_flag_replaces_the_entry_for_the_same_output() {
+        let mut settings = Settings {
+            wallpapers: vec![MonitorWallpaper {
+                monitor: "eDP-1".to_owned(),
+                paths: Vec::new(),
+                current: Some(PathBuf::from("/file.png")),
+            }],
+            ..Settings::default()
+        };
+
+        parse(&[
+            "--wallpaper",
+            "edp-1=/flag.png",
+            "--wallpaper",
+            "DP-2=/other.png",
+        ])
+        .overrides
+        .apply(&mut settings);
+
+        // The flag wins over the file for the output it names, and a second
+        // output is added beside it rather than replacing it.
+        assert_eq!(settings.wallpapers.len(), 2);
+        assert_eq!(settings.wallpapers[0].monitor, "edp-1");
+        assert_eq!(
+            settings.wallpapers[0].current,
+            Some(PathBuf::from("/flag.png"))
+        );
+        assert_eq!(settings.wallpapers[1].monitor, "DP-2");
+        assert_eq!(
+            settings.wallpapers[1].current,
+            Some(PathBuf::from("/other.png"))
+        );
+    }
+
+    #[test]
     fn a_flag_with_no_value_is_a_usage_error() {
         assert!(
             Options::parse(["--config".to_owned()].into_iter())
@@ -881,6 +987,17 @@ mod tests {
             Options::parse(["--animation".to_owned(), "explode".to_owned()].into_iter())
                 .expect_err("an unknown animation")
                 .contains("--animation")
+        );
+        // `--wallpaper` is CONNECTOR=PATH; a bare connector names no picture.
+        assert!(
+            Options::parse(["--wallpaper".to_owned(), "eDP-1".to_owned()].into_iter())
+                .expect_err("no picture for the output")
+                .contains("--wallpaper")
+        );
+        assert!(
+            Options::parse(["--wallpaper".to_owned(), "eDP-1=".to_owned()].into_iter())
+                .expect_err("an empty picture")
+                .contains("--wallpaper")
         );
     }
 }

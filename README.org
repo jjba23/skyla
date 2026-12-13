@@ -5,7 +5,7 @@
 #+language: en
 #+options: toc:nil num:nil
 
-[[./badges/version-0.7.0.svg]] [[./badges/license-mit.svg]] [[./badges/rust-1.92+.svg]] [[./badges/gtk-4.18+.svg]] [[./badges/guile-3.0.svg]]
+[[./badges/version-0.7.2.svg]] [[./badges/license-mit.svg]] [[./badges/rust-1.92+.svg]] [[./badges/gtk-4.18+.svg]] [[./badges/guile-3.0.svg]]
 [[./badges/wayland-layer-shell.svg]] [[./badges/guix-guix-scm.svg]] [[./badges/nix-default-nix.svg]] [[./badges/cargo-test.svg]]
 
 #+attr_html: :width 900
@@ -49,7 +49,7 @@ real layer-shell surface. There is a [[*Choosing from a grid][second demo]] furt
 It is a program, not a library host boundary: no plugin API, no dependency on a
 shell, no D-Bus negotiation to find out what colour the launcher wants today.
 It draws the background, the background is its job, and the job is done in about
-7,400 lines of Rust and a 440-line Scheme module.
+8,800 lines of Rust and a 510-line Scheme module.
 
 MIT licensed · written in Rust 1.92+ · drawn with GTK 4.18+ on Wayland
 layer-shell · configured in GNU Guile 3.0 · packaged for Guix and Nix.
@@ -84,6 +84,10 @@ neither:
 ** Backgrounds
 - One =wlr-layer-shell= surface per output, on the background layer, with an
   empty input region — clicks pass straight through to your desktop.
+- One wallpaper for the whole desktop by default: one collection, one clock, the
+  same picture on every monitor. =#:wallpapers= gives one output a picture or a
+  collection of its own, matched by the connector the compositor reports
+  (=eDP-1=, =HDMI-A-1=, …); an output nobody names keeps the shared wallpaper.
 - Images: =png=, =jpg=/=jpeg=, =webp=, =avif=, =gif=, =bmp=, =tif=/=tiff= and
   =svg=. Animated GIFs keep animating, at a sane frame rate.
 - Videos: =mp4=, =webm=, =mkv=, =mov=, =m4v=, =ogv=, =avi=, =mpg= and =mpeg=,
@@ -168,9 +172,14 @@ neither:
   33 ms, and =#:fps= caps that again when battery matters more than smoothness.
 
 ** Everything else
-- Hotplug handling: a monitor appears, disappears or changes resolution and the
-  surface set is rebuilt once the monitor model settles — old decoders paused
-  first, so nothing panics behind a destroyed window.
+- Hotplug handling that is checked three ways: an output appearing or
+  disappearing is a change to the display's monitor model, a resolution, scale
+  or mode change is a signal on the monitor that stays in that model (which the
+  model never reports), and the output signature is re-read on a slow timer for
+  the compositors that emit neither. Any of the three schedules one idle, and a
+  changed signature rebuilds the surface set — old decoders paused first, so
+  nothing panics behind a destroyed window — while the outputs that did not go
+  away keep the picture they were showing.
 - The settings file is watched. Saving it re-reads the wallpaper in place: no
   restart, no wrapper script, no =pkill=.
 - =skyla --print-config= prints exactly what the engine will use, and needs no
@@ -289,10 +298,10 @@ sudo apt install build-essential cargo rustc pkg-config libgtk-4-dev \
                  libwayland-dev
 
 ln -s packaging/debian debian
-dpkg-buildpackage -b -uc -us        # -> ../skyla_0.7.0-1_amd64.deb
+dpkg-buildpackage -b -uc -us        # -> ../skyla_0.7.2-1_amd64.deb
 rm debian
 
-sudo apt install ../skyla_0.7.0-1_amd64.deb
+sudo apt install ../skyla_0.7.2-1_amd64.deb
 #+end_src
 
 The package recommends =gstreamer1.0-plugins-good= and
@@ -347,8 +356,8 @@ own source directory:
 #+begin_src sh
 topdir=$(mktemp -d)
 mkdir -p "$topdir/SOURCES"
-git archive --format=tar.gz --prefix=skyla-0.7.0/ \
-    -o "$topdir/SOURCES/skyla-0.7.0.tar.gz" HEAD
+git archive --format=tar.gz --prefix=skyla-0.7.2/ \
+    -o "$topdir/SOURCES/skyla-0.7.2.tar.gz" HEAD
 rpmbuild -bb --define "_topdir $topdir" packaging/opensuse/skyla.spec
 #+end_src
 
@@ -470,12 +479,13 @@ set of values the engine will really use, and needs no display:
 
 #+begin_src sh
 $ skyla --print-config
-/* skyla 0.7.0: /home/you/.config/skyla/settings.scm */
+/* skyla 0.7.2: /home/you/.config/skyla/settings.scm */
 Settings {
     enabled: true,
     paths: [
         "/home/you/Pictures/Wallpapers",
     ],
+    wallpapers: [],
     interval_seconds: 600,
     shuffle: true,
     animations: [
@@ -596,6 +606,9 @@ Usage: skyla [OPTIONS]
   --config PATH             Read this Scheme settings file
                             (default: $XDG_CONFIG_HOME/skyla/settings.scm)
   --path DIR                Add a wallpaper directory (repeatable)
+  --wallpaper CONNECTOR=PATH
+                            Show PATH on this output (repeatable); every
+                            output not named keeps the shared wallpaper
   --current FILE            Start with FILE
   --interval SECONDS        Rotation interval, 0 disables it (default 900)
   --shuffle / --no-shuffle  Shuffle the rotation (default on)
@@ -642,6 +655,11 @@ skyla --current ~/Pictures/night.png --interval 0 --ken-burns-mode drift
 # in the corner, and no more than 60 frames a second
 skyla --animation circle --overlay trace --overlay-colour gold \
       --caption --caption-position bottom-right --fps 60
+
+# A different picture on the laptop and on the external screen; everything else
+# keeps the shared wallpaper
+skyla --path ~/Pictures/Wallpapers --wallpaper eDP-1=~/Pictures/laptop.png \
+      --wallpaper HDMI-A-1=~/Pictures/big/aurora.png
 
 # Read another file, and still override one key from the shell
 skyla --config ~/work.scm --animation slide-left --animation-duration 800
@@ -755,8 +773,8 @@ fills it again.
 (skyla!
  #:paths (list "~/Pictures/Wallpapers" "/usr/share/backgrounds")
  #:current "~/Pictures/Wallpapers/night.png"
- #:interval 900
- #:shuffle? #t
+ #:wallpapers '((eDP-1 . "~/Pictures/Wallpapers/only-here.png"))
+ #:interval 900 #:shuffle? #t
  #:animation (list 'crossfade 'zoom 'circle 'defocus)
  #:animation-duration 1200
  #:easing 'smooth
@@ -784,6 +802,7 @@ Every key, with the default a file that omits it keeps:
 | =#:preset=             | ='default=   | =calm=, =live=, =minimal= or =cinematic=; values underneath the keys written beside it |
 | =#:enabled?=           | =#t=         | =#f= draws no background at all                               |
 | =#:paths=              | ='()=        | the wallpaper directories, walked to depth 12; a single path may be given instead of a list; empty means =$XDG_PICTURES_DIR= or =~/Pictures= |
+| =#:wallpapers=         | ='()=        | an alist from an output's connector to what that output shows: a picture, or =((paths . (...)) (current . ...))=; every output it does not name keeps the shared wallpaper |
 | =#:current=            | =#f=         | the file to show first, inside or outside the collection; =#f= means the first collected item |
 | =#:interval=           | =900=        | seconds between wallpapers, =0= to =86400=; =0= stops the rotation |
 | =#:shuffle?=           | =#t=         | pick the next wallpaper at random instead of in order        |
@@ -810,6 +829,7 @@ The same table as flags, for the shell:
 |------------------------+----------------------------------------|
 | =#:enabled?=           | =--enable= / =--disable=               |
 | =#:paths=              | =--path DIR= (repeatable)              |
+| =#:wallpapers=         | =--wallpaper CONNECTOR=PATH= (repeatable) |
 | =#:current=            | =--current FILE=                       |
 | =#:interval=           | =--interval SECONDS=                   |
 | =#:shuffle?=           | =--shuffle= / =--no-shuffle=           |
@@ -832,6 +852,66 @@ The same table as flags, for the shell:
 
 =#:preset= has no flag of its own: a preset is a way of writing a file, and a
 flag already says exactly one thing.
+
+** More than one monitor
+
+The default is one wallpaper for the whole desktop: =#:paths= and =#:current=
+say what every output shows, one rotation moves them all together, and
+=skyla next= changes the picture on all of them. Nothing has to be configured
+for a second monitor to be covered, and it is covered with the same picture
+whether it was plugged in at login or an hour later.
+
+=#:wallpapers= is what makes them different. It is an alist from an output's
+*connector* to what that output shows — a picture, or an alist with a =paths=
+and a =current= of its own:
+
+#+begin_src scheme
+(use-modules (skyla config))
+
+(skyla!
+ #:paths "~/Pictures/Wallpapers"          ; the shared collection
+ #:current "~/Pictures/Wallpapers/night.png"
+ #:wallpapers '((eDP-1 . "~/Pictures/laptop.png")
+                (HDMI-A-1 . ((paths . ("~/Pictures/big"))
+                             (current . "~/Pictures/big/aurora.png")))))
+#+end_src
+
+| Output     | What it shows                                                       |
+|------------+---------------------------------------------------------------------|
+| =eDP-1=    | =laptop.png=, and it rotates through the shared collection from there |
+| =HDMI-A-1= | its own folder, starting on =aurora.png=                            |
+| anything else | the shared collection at =night.png=, changing together           |
+
+What that means in practice:
+
+- A named output owns a rotation of its own, so two monitors can show two
+  different pictures *and* change at different times, on the one interval the
+  file configures. A named output whose entry names a single picture (its own
+  collection of one) simply stays on it.
+- An output that no entry names follows the shared rotation, exactly as it did
+  before =#:wallpapers= existed.
+- A named output whose collection turns out to be empty shows the shared
+  wallpaper rather than a black screen: an entry says what an output shows, and
+  an empty folder does not say anything.
+- The connector is what the compositor calls the output, and the match ignores
+  case: =eDP-1= and =edp-1= are the same screen. A leading =~= is the home
+  directory here too.
+- The recorded choice is still one file: =skyla next=, =skyla set=, =skyla pick=
+  and =skyla restore= move the shared collection. An output with a wallpaper of
+  its own keeps it, which is what its entry asked for. =skyla current= prints
+  the first output's picture.
+
+To find the connectors, ask the compositor:
+
+#+begin_src sh
+wlr-randr                        # sway, Hyprland, niri, river, wayfire
+swaymsg -t get_outputs           # sway
+hyprctl monitors                 # Hyprland
+niri msg outputs                 # niri
+#+end_src
+
+A display that reports no connector at all — no layer shell, no compositor
+output to name — matches no entry and keeps the shared wallpaper.
 
 ** How the file is read
 
@@ -937,11 +1017,26 @@ background layer surface takes otherwise-unclaimed pointer input by default,
 which would swallow the right click meant for the desktop surface above it. No
 handlers, no menus, no surprise.
 
-The outputs are signed as =CONNECTOR:WxH;= in model order. A hotplug or a
-resolution change schedules one idle, and a changed signature rebuilds every
-surface — no diffing, the same decision the C engine made — after pausing each
-surface's media and bumping its generation, so a removed output cannot leave a
-decoder running behind a destroyed window.
+The outputs are signed as =CONNECTOR:WxH;= in model order. A hotplug, a
+resolution change or a scale change schedules one idle, and a changed signature
+rebuilds every surface — no diffing, the same decision the C engine made — after
+pausing each surface's media and bumping its generation, so a removed output
+cannot leave a decoder running behind a destroyed window.
+
+The three ways a change is noticed are three ways compositors differ: an output
+appearing or going away is a change to the display's monitor model; a resolution
+or mode change is a notify (and an =invalidate=) on a monitor that stays in that
+model, which the model never reports; and a compositor that emits neither is why
+the signature is re-read on a two-second timer. Whichever of them noticed, one
+idle decides, and one signature decides with it. What the surfaces were showing
+is carried across the rebuild by connector, so an output that stayed keeps its
+picture and its place in its own rotation.
+
+The default is one picture for every surface, driven by one rotation. An output
+that =#:wallpapers= names owns a rotation of its own instead: one playlist per
+output, advanced by the same tick, so the laptop and the external screen can be
+two different pictures from two different folders and still share one process,
+one cache and one settings file.
 
 Without layer-shell (X11, Broadway, GNOME) the same widget tree runs in an
 ordinary 960×540 window. That is a development and smoke-test path, not a
@@ -1041,6 +1136,10 @@ program.
 | =--print-config= shows defaults even though a file exists         | the file is not at =$XDG_CONFIG_HOME/skyla/settings.scm=; pass =--config PATH=   |
 | =error[E0554]= or an edition-2024 complaint                       | the toolchain is older than Rust 1.92                                          |
 | =skyla pick= prints a path nobody clicked                         | another =skyla pick= is already open and was raised: Escape it, then try again  |
+| Two monitors show the same wallpaper                             | that is the default: one picture for the whole desktop. Give an output its own entry with =#:wallpapers= |
+| A monitor keeps the shared wallpaper although =#:wallpapers= names it | the connector is not the one the compositor reports; check =wlr-randr= (the match ignores case, not spelling) |
+| =skyla next= changes one screen and not the other                 | the screen that did not change has a wallpaper of its own: the recorded choice moves the shared collection |
+| A screen goes black after a resolution change                    | it should not: the surfaces are rebuilt and keep the picture. Report it with the connector names in =wlr-randr= |
 
 Still stuck? Run =skyla --print-config= and attach it to the report — it names
 the settings file it read and every value the engine decided on. It also works
@@ -1071,7 +1170,7 @@ publishing goes through one script:
 
 #+begin_src sh
 scripts/release.sh check       # do the manifests and the Void template agree?
-scripts/release.sh set-version 0.7.0
+scripts/release.sh set-version 0.7.2
 scripts/release.sh verify      # fmt, clippy, tests
 scripts/release.sh publish     # tag, tarball, checksum, GitHub release
 #+end_src
@@ -1105,24 +1204,25 @@ scripts/release.sh publish     # tag, tarball, checksum, GitHub release
 #+begin_src sh
 cargo fmt --all                                        # keep the diff quiet
 cargo clippy --all-targets --locked -- -D warnings     # no warnings, at all
-cargo test --locked                                    # 65 library, 5 program, 2 binaries
+cargo test --locked                                    # 76 library, 6 program, 2 binaries
 #+end_src
 
 =scripts/release.sh verify= runs all three in the order a release uses them.
 
 The test suites:
 
-- *65 library tests* — the settings decoder and its bounds, the transition
+- *76 library tests* — the settings decoder and its bounds, the transition
   arithmetic (every animation, every easing, every Ken Burns mode), the overlay
   geometry and colour parsing, the collection and the playlist, the monitor
-  signature, the cache keys, the thumbnail cache (its names, its round trip, its
-  pruning), the picker's layout arithmetic (a card is never wider than its
-  output, and never too narrow for the columns it asks for), and the Scheme
-  literal escaping.
-- *5 program tests* — argument parsing, overrides, and the rule that a flag
+  signature and the way an output's own wallpaper is matched by connector, the
+  cache keys, the thumbnail cache (its names, its round trip, its pruning), the
+  picker's layout arithmetic (a card is never wider than its output, and never
+  too narrow for the columns it asks for), and the Scheme literal escaping.
+- *6 program tests* — argument parsing, overrides, and the rule that a flag
   beats the file while the file beats the defaults.
 - *a =config= test binary* (=harness = false=) — it reads a complete settings
-  file key by key, checks the defaults a bare =(skyla!)= keeps, checks the
+  file key by key, checks the defaults a bare =(skyla!)= keeps, checks that a
+  file with no =#:wallpapers= gives every output the same picture, checks the
   presets, checks that every wrong name is reported with the names that work,
   checks that an unknown key and an unset =#:current= are not errors, asserts
   that a broken file is reported and a missing one is not — and then runs

@@ -25,7 +25,7 @@ use crate::overlay::{CaptionPosition, Colour, Overlay};
 use crate::wallpaper::{
     Animation, Easing, Fit, KEN_BURNS_MAX_PERIOD_SECONDS, KEN_BURNS_MIN_PERIOD_SECONDS, KenBurns,
 };
-use crate::{MAX_CAPTION_SIZE, MAX_FPS, MIN_CAPTION_SIZE, MIN_FPS, Settings};
+use crate::{MAX_CAPTION_SIZE, MAX_FPS, MIN_CAPTION_SIZE, MIN_FPS, MonitorWallpaper, Settings};
 
 /// The settings file a wallpaper reads when no path is given.
 pub fn default_config_path() -> PathBuf {
@@ -107,6 +107,12 @@ pub fn normalized(mut settings: Settings) -> Settings {
     if settings.paths.is_empty() {
         settings.paths.push(default_pictures_directory());
     }
+
+    // An entry with no connector names no output; it would only make the
+    // engine look for a screen called "".
+    settings
+        .wallpapers
+        .retain(|wallpaper| !wallpaper.monitor.trim().is_empty());
 
     if settings.animations.is_empty() {
         settings.animations.push(Animation::default());
@@ -198,6 +204,15 @@ pub fn from_alist(entries: &[(String, SchemeValue)]) -> Settings {
             "paths" => {
                 if let Some(paths) = path_list(value) {
                     settings.paths = paths;
+                }
+            }
+            // The outputs that have a wallpaper of their own.  The Scheme module
+            // has already checked and normalized the entries; a shape it could
+            // not have written leaves the setting alone rather than stopping the
+            // wallpaper.
+            "wallpapers" => {
+                if let Some(wallpapers) = wallpaper_list(value) {
+                    settings.wallpapers = wallpapers;
                 }
             }
             "current" => {
@@ -392,6 +407,74 @@ fn animation_list(value: &SchemeValue) -> Option<Vec<Animation>> {
     Some(animations)
 }
 
+/// `#:wallpapers` is an alist from an output's connector to what that output
+/// shows.
+///
+/// The Scheme module normalizes every entry to `(connector . ((paths . (...))
+/// (current . ...)))`, which is the shape this reads.  The simpler shapes a
+/// settings file may write are read too, because a connector written as a
+/// string rather than a symbol arrives as a list of pairs instead of an alist:
+///
+/// ```scheme
+/// '((eDP-1 . "~/Pictures/laptop.png")
+///   (HDMI-A-1 . ((paths . ("~/Pictures/big"))
+///                (current . "~/Pictures/big/night.png"))))
+/// ```
+fn wallpaper_list(value: &SchemeValue) -> Option<Vec<MonitorWallpaper>> {
+    let wallpapers: Vec<MonitorWallpaper> = match value {
+        SchemeValue::Alist(entries) => entries
+            .iter()
+            .map(|(monitor, shown)| monitor_wallpaper(monitor, shown))
+            .collect(),
+        SchemeValue::List(items) => items
+            .iter()
+            .filter_map(|item| {
+                let SchemeValue::List(pair) = item else {
+                    return None;
+                };
+                let (monitor, shown) = pair.split_first()?;
+
+                Some(monitor_wallpaper(&text(monitor)?, shown.first()?))
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    // An entry that names no picture and no collection is not an entry: it is a
+    // connector a settings file wrote and then said nothing about.
+    let wallpapers: Vec<MonitorWallpaper> = wallpapers
+        .into_iter()
+        .filter(|wallpaper| wallpaper.current.is_some() || !wallpaper.paths.is_empty())
+        .collect();
+
+    (!wallpapers.is_empty()).then_some(wallpapers)
+}
+
+/// One `#:wallpapers` entry: a picture, or an alist of `paths` and `current`.
+fn monitor_wallpaper(monitor: &str, shown: &SchemeValue) -> MonitorWallpaper {
+    let mut wallpaper = MonitorWallpaper {
+        monitor: monitor.trim().to_owned(),
+        paths: Vec::new(),
+        current: None,
+    };
+
+    match shown {
+        SchemeValue::Alist(keys) => {
+            for (key, value) in keys {
+                match key.as_str() {
+                    "paths" => wallpaper.paths = path_list(value).unwrap_or_default(),
+                    "current" => wallpaper.current = text(value).map(PathBuf::from),
+                    _ => {}
+                }
+            }
+        }
+        // A list of paths on its own is this output's own collection.
+        SchemeValue::List(_) => wallpaper.paths = path_list(shown).unwrap_or_default(),
+        other => wallpaper.current = text(other).map(PathBuf::from),
+    }
+
+    wallpaper
+}
+
 fn describe(what: &str, error: GuileError) -> String {
     format!("could not {what}: {error}")
 }
@@ -444,6 +527,102 @@ mod tests {
         let settings = from_alist(&entries);
 
         assert_eq!(settings.interval_seconds, 60);
+    }
+
+    #[test]
+    fn the_scheme_module_s_alist_gives_one_output_a_wallpaper_of_its_own() {
+        let entries = vec![(
+            "wallpapers".to_owned(),
+            SchemeValue::Alist(vec![
+                (
+                    "eDP-1".to_owned(),
+                    SchemeValue::Alist(vec![
+                        (
+                            "paths".to_owned(),
+                            SchemeValue::List(vec![SchemeValue::Text("/a".to_owned())]),
+                        ),
+                        (
+                            "current".to_owned(),
+                            SchemeValue::Text("/a/night.png".to_owned()),
+                        ),
+                    ]),
+                ),
+                (
+                    "HDMI-A-1".to_owned(),
+                    SchemeValue::Text("/b/day.png".to_owned()),
+                ),
+            ]),
+        )];
+        let settings = from_alist(&entries);
+
+        assert_eq!(settings.wallpapers.len(), 2);
+        assert_eq!(settings.wallpapers[0].monitor, "eDP-1");
+        assert_eq!(settings.wallpapers[0].paths, vec![PathBuf::from("/a")]);
+        assert_eq!(
+            settings.wallpapers[0].current,
+            Some(PathBuf::from("/a/night.png"))
+        );
+        assert_eq!(settings.wallpapers[1].monitor, "HDMI-A-1");
+        assert!(settings.wallpapers[1].paths.is_empty());
+        assert_eq!(
+            settings.wallpapers[1].current,
+            Some(PathBuf::from("/b/day.png"))
+        );
+
+        // And an output that is not named matches no entry, so it keeps the
+        // wallpaper every output shares.
+        assert!(settings.for_monitor(Some("DP-2")).is_none());
+        assert!(settings.for_monitor(Some("hdmi-a-1")).is_some());
+    }
+
+    #[test]
+    fn a_connector_written_as_a_string_is_read_too() {
+        // `'((\"eDP-1\" . \"/a.png\"))` is not an alist as the bridge reads it
+        // -- keys are symbols -- so it arrives as a list of pairs, and the
+        // engine reads that shape as well.
+        let entries = vec![(
+            "wallpapers".to_owned(),
+            SchemeValue::List(vec![SchemeValue::List(vec![
+                SchemeValue::Text("eDP-1".to_owned()),
+                SchemeValue::Text("/a.png".to_owned()),
+            ])]),
+        )];
+        let settings = from_alist(&entries);
+
+        assert_eq!(settings.wallpapers.len(), 1);
+        assert_eq!(settings.wallpapers[0].monitor, "eDP-1");
+        assert_eq!(
+            settings.wallpapers[0].current,
+            Some(PathBuf::from("/a.png"))
+        );
+    }
+
+    #[test]
+    fn a_wallpaper_entry_that_names_nothing_is_not_an_entry() {
+        let entries = vec![(
+            "wallpapers".to_owned(),
+            SchemeValue::Alist(vec![("eDP-1".to_owned(), SchemeValue::List(Vec::new()))]),
+        )];
+
+        assert!(from_alist(&entries).wallpapers.is_empty());
+        // Nothing configured is the default: one wallpaper for every output.
+        assert!(from_alist(&[]).wallpapers.is_empty());
+    }
+
+    #[test]
+    fn a_wallpaper_of_no_output_is_dropped_and_the_rest_kept() {
+        let entries = vec![(
+            "wallpapers".to_owned(),
+            SchemeValue::Alist(vec![
+                ("  ".to_owned(), SchemeValue::Text("/a.png".to_owned())),
+                ("".to_owned(), SchemeValue::Text("/b.png".to_owned())),
+                ("DP-1".to_owned(), SchemeValue::Text("/c.png".to_owned())),
+            ]),
+        )];
+        let settings = normalized(from_alist(&entries));
+
+        assert_eq!(settings.wallpapers.len(), 1);
+        assert_eq!(settings.wallpapers[0].monitor, "DP-1");
     }
 
     #[test]

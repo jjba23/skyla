@@ -12,6 +12,63 @@ This project adheres to [[https://semver.org/spec/v2.0.0.html][Semantic Versioni
 
 Nothing yet. This is where the next release's entries will go.
 
+* v0.7.2 (2026-12-13)
+
+** Added
+
+- =#:wallpapers=, so two monitors no longer have to show the same picture.  It
+  is an alist from an output's connector (=eDP-1=, =HDMI-A-1=, …) to what that
+  output shows: a picture, or an alist with a =paths= and a =current= of its
+  own.  A named output owns a rotation of its own -- two monitors, two
+  collections, two clocks in one process -- while every output the alist does
+  not name keeps following the shared rotation.  That default is unchanged on
+  purpose: a settings file that says nothing about outputs shows one wallpaper
+  on all of them, exactly as before.  The Scheme module checks the entries and
+  reports a wrong one the way it reports a wrong animation name, =~= is the home
+  directory there too, and a connector is matched without case.
+- =--wallpaper CONNECTOR=PATH= on the command line, repeatable, which is the
+  flag spelling of one =#:wallpapers= entry and wins over the file for the
+  output it names.
+
+** Changed
+
+- A resolution (or scale, or mode) change on an output that stays connected now
+  rebuilds the surfaces.  The display's monitor model never reports one -- it
+  only reports outputs coming and going -- so the monitor's own =geometry=,
+  =scale-factor= and =invalidate= signals are watched, and the output signature
+  is re-read on a two-second timer for the compositors that emit none of them.
+  Whichever of the three notices, one idle decides and one signature decides
+  with it, so a burst of changes still rebuilds once.
+- A rebuild carries over what each output was showing, by connector.  Plugging
+  in a second monitor no longer restarts the rotation of the first one, and a
+  resolution change no longer sends the screen back to the first picture of the
+  collection.
+- A save that does not change what an output's entry asks for keeps that
+  output's rotation where it is, instead of returning it to the picture the
+  entry names.
+- =surface::selected()= -- what a reload and =skyla current= call "the picture
+  on screen" -- is now the first output's picture, which is the same answer as
+  before when every output shows the same wallpaper.
+
+** Verified
+
+- =cargo fmt --all --check=, =cargo clippy --all-targets -- -D warnings= and
+  =cargo test --locked= on this tree: 76 library tests (5 new -- an output is
+  matched by its connector whatever its case, a named output rotates through its
+  own pictures, one can have a collection of its own, an empty one keeps the
+  shared wallpaper, and what a rebuild carries over is matched by output), 6
+  program tests (1 new -- a =--wallpaper= flag replaces the entry for the same
+  output), and both harness-less binaries.
+- The daemon itself, in a headless =cage= session (wlroots' headless backend, so
+  a real layer-shell compositor with no GPU) with =grim= to read the pixels back:
+  with =#:wallpapers '((HEADLESS-1 . "green.png"))= the output was green, and
+  with the entry removed the same configuration showed the shared collection's
+  first picture, blue.  A two-output session had the named output cycling its own
+  pictures while the unnamed one followed the shared clock, one load per output
+  per tick, read from the daemon's own log.  The same two-output session run
+  against v0.7.1 drew exactly what this build drew, so nothing above changed how
+  the surfaces are placed.
+
 * v0.7.1 (2026-12-07)
 
 ** Changed

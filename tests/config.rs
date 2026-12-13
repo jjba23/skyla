@@ -61,6 +61,10 @@ fn main() {
 (skyla!
  #:enabled? #f
  #:paths (list "/wallpapers/a" "/wallpapers/b")
+ #:wallpapers '((eDP-1 . "~/Pictures/laptop.png")
+                (HDMI-A-1 . ((paths . ("/wallpapers/big"))
+                             (current . "/wallpapers/big/night.png")))
+                ("DP-1" . "/wallpapers/dp.png"))
  #:current "/wallpapers/b/sky.png"
  #:interval 60
  #:shuffle? #f
@@ -96,6 +100,36 @@ fn main() {
         settings.current,
         Some(PathBuf::from("/wallpapers/b/sky.png"))
     );
+
+    // `#:wallpapers` gives an output a wallpaper of its own, by connector; the
+    // outputs nobody names keep showing the shared one.  A leading `~` is the
+    // home directory here too, and a connector may be a symbol or a string.
+    let home = std::env::var("HOME").unwrap_or_default();
+
+    assert_eq!(settings.wallpapers.len(), 3);
+    assert_eq!(settings.wallpapers[0].monitor, "eDP-1");
+    assert!(settings.wallpapers[0].paths.is_empty());
+    assert_eq!(
+        settings.wallpapers[0].current,
+        Some(PathBuf::from(format!("{home}/Pictures/laptop.png")))
+    );
+    assert_eq!(settings.wallpapers[1].monitor, "HDMI-A-1");
+    assert_eq!(
+        settings.wallpapers[1].paths,
+        vec![PathBuf::from("/wallpapers/big")]
+    );
+    assert_eq!(
+        settings.wallpapers[1].current,
+        Some(PathBuf::from("/wallpapers/big/night.png"))
+    );
+    assert_eq!(settings.wallpapers[2].monitor, "DP-1");
+    assert_eq!(
+        settings.wallpapers[2].current,
+        Some(PathBuf::from("/wallpapers/dp.png"))
+    );
+    // The match the engine makes is by connector, without case.
+    assert!(settings.for_monitor(Some("hdmi-a-1")).is_some());
+    assert!(settings.for_monitor(Some("eDP-2")).is_none());
     assert_eq!(settings.interval_seconds, 60);
     assert!(!settings.shuffle);
     assert_eq!(
@@ -134,6 +168,9 @@ fn main() {
 
     assert_eq!(defaults.paths, vec![settings::default_pictures_directory()]);
     assert_eq!(defaults.current, None);
+    // One wallpaper for the whole desktop: no output has an entry of its own.
+    assert!(defaults.wallpapers.is_empty());
+    assert!(defaults.for_monitor(Some("eDP-1")).is_none());
     assert_eq!(defaults.interval_seconds, engine.interval_seconds);
     assert_eq!(defaults.shuffle, engine.shuffle);
     assert_eq!(defaults.animations, engine.animations);
@@ -308,6 +345,23 @@ fn main() {
             "whole number",
         ),
         ("bad-preset.scm", "(skyla! #:preset 'loud)", "cinematic"),
+        // A `#:wallpapers` entry has to say what the output shows: a number or
+        // a key the engine does not have is reported, not silently dropped.
+        (
+            "bad-wallpaper.scm",
+            "(skyla! #:wallpapers '((eDP-1 . 42)))",
+            "wallpapers expects",
+        ),
+        (
+            "bad-wallpaper-key.scm",
+            "(skyla! #:wallpapers '((eDP-1 . ((bogus . 1)))))",
+            "expects paths or current",
+        ),
+        (
+            "bad-wallpaper-shape.scm",
+            "(skyla! #:wallpapers \"none\")",
+            "alist of outputs",
+        ),
     ] {
         let broken = write(
             directory.path(),
@@ -348,6 +402,8 @@ fn main() {
 
     assert!(output.contains(&format!("skyla {VERSION}")), "{output}");
     assert!(output.contains("interval_seconds: 60"), "{output}");
+    assert!(output.contains("wallpapers: ["), "{output}");
+    assert!(output.contains("monitor: \"HDMI-A-1\""), "{output}");
     assert!(output.contains("animation_ms: 400"), "{output}");
     assert!(output.contains("easing: Expo"), "{output}");
     assert!(output.contains("fit: Contain"), "{output}");

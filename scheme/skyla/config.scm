@@ -35,9 +35,24 @@
 ;;   (skyla! #:preset 'cinematic #:interval 300)
 ;;
 ;; is a cinematic wallpaper that changes every five minutes.
+;;
+;; `#:paths` and `#:current` say what the whole desktop shows, and every output
+;; shows it: one collection, one rotation, the same picture on every monitor.
+;; `#:wallpapers` gives an output a wallpaper of its own, by the connector the
+;; compositor reports:
+;;
+;;   (skyla! #:paths "~/Pictures/Wallpapers"
+;;           #:wallpapers '((eDP-1 . "~/Pictures/laptop.png")
+;;                           (HDMI-A-1 . ((paths . ("~/Pictures/big"))
+;;                                        (current . "~/Pictures/big/night.png")))))
+;;
+;; The laptop shows one picture, the external screen rotates through a
+;; collection of its own, and an output nobody named keeps showing the shared
+;; wallpaper.
 
 (define-module (skyla config)
   #:use-module (ice-9 format)
+  #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-13)
   #:export (skyla!
             skyla-settings
@@ -88,6 +103,7 @@
 (define %defaults
   '((enabled? . #t)
     (paths . ())
+    (wallpapers . ())
     (current . #f)
     (interval . 900)
     (shuffle? . #t)
@@ -231,6 +247,56 @@
         ((symbol? value) (skyla-expand (symbol->string value)))
         (else (%complain who (format #f "expects a path or #f, not ~s" value)))))
 
+;; The connector of an output, as the compositor reports it: `eDP-1`,
+;; `HDMI-A-1`, `DP-2`.  A settings file writes it by hand, so it may be a symbol
+;; or a string and the comparison the engine makes ignores case.
+(define (%connector who value)
+  (define name
+    (cond ((string? value) value)
+          ((symbol? value) (symbol->string value))
+          (else (%complain who (format #f "expects an output name, not ~s" value)))))
+
+  (if (string-null? (string-trim name))
+      (%complain who "expects the name of an output, not an empty one")
+      name))
+
+;; What one output shows: a picture, or an alist with a `paths' and a `current'
+;; of its own.  Both are normalized to the alist, so the engine reads one shape.
+(define (%monitor-wallpaper who shown)
+  (cond ((or (string? shown) (symbol? shown))
+         (list (cons 'current (%current who shown))))
+        ((and (list? shown) (not (null? shown)) (every pair? shown))
+         (map (lambda (entry)
+                (let ((key (car entry))
+                      (value (cdr entry)))
+                  (cond ((eq? key 'paths) (cons 'paths (%paths who value)))
+                        ((eq? key 'current) (cons 'current (%current who value)))
+                        (else (%complain who
+                                         (format #f "expects paths or current, not ~a"
+                                                 key))))))
+              shown))
+        (else (%complain who
+                         (format #f "expects a picture or an alist of paths and current, not ~s"
+                                 shown)))))
+
+;; `#:wallpapers' names the outputs that do not show the shared wallpaper.  An
+;; output the alist does not name keeps showing what `#:paths' and `#:current'
+;; describe, which is why a second monitor is never forgotten and a file that
+;; says nothing here has one picture for the whole desktop.
+(define (%wallpapers who value)
+  (define (entry pair)
+    (if (pair? pair)
+        (cons (string->symbol (%connector who (car pair)))
+              (%monitor-wallpaper who (cdr pair)))
+        (%complain who
+                   (format #f "expects (output . wallpaper) pairs, not ~s" pair))))
+
+  (cond ((null? value) '())
+        ((not (list? value))
+         (%complain who
+                    (format #f "expects an alist of outputs, not ~s" value)))
+        (else (map entry value))))
+
 ;; One animation, or a list of them to cycle through.
 (define (%animation who value)
   (if (list? value)
@@ -351,6 +417,7 @@
           (preset %unset)
           (enabled? %unset)
           (paths %unset)
+          (wallpapers %unset)
           (current %unset)
           (interval %unset)
           (shuffle? %unset)
@@ -395,6 +462,8 @@
           (list (cons 'enabled?
                       (%boolean "enabled?" (pick 'enabled? enabled?)))
                 (cons 'paths (%paths "paths" (pick 'paths paths)))
+                (cons 'wallpapers
+                      (%wallpapers "wallpapers" (pick 'wallpapers wallpapers)))
                 (cons 'current (%current "current" (pick 'current current)))
                 (cons 'interval (min interval-value 86400))
                 (cons 'shuffle? (%boolean "shuffle?" (pick 'shuffle? shuffle?)))

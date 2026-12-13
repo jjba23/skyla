@@ -50,12 +50,43 @@ pub const MAX_FPS: u32 = 240;
 pub const MIN_CAPTION_SIZE: f64 = 6.0;
 pub const MAX_CAPTION_SIZE: f64 = 96.0;
 
+/// One output's own wallpaper, from `#:wallpapers` in the settings file.
+///
+/// The default is one wallpaper for the whole desktop: every output shows the
+/// picture the rotation landed on, and every output changes together.  An
+/// entry here gives *one* output a wallpaper of its own, matched by the
+/// connector the compositor reports (`eDP-1`, `HDMI-A-1`, `DP-2`, ...), and an
+/// output no entry names keeps showing the shared one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MonitorWallpaper {
+    /// The connector this entry is for, as the settings file wrote it.
+    pub monitor: String,
+    /// This output's own collection; empty means the shared `#:paths`.
+    pub paths: Vec<PathBuf>,
+    /// The picture this output starts on; `None` means the shared `#:current`.
+    pub current: Option<PathBuf>,
+}
+
+impl MonitorWallpaper {
+    /// Whether this entry is the one for `connector`.
+    ///
+    /// Connectors are compared without case or surrounding space: a settings
+    /// file writes them by hand and a compositor reports what its driver calls
+    /// the output, and `eDP-1` and `edp-1` are the same screen.
+    pub fn is_for(&self, connector: &str) -> bool {
+        self.monitor.trim().eq_ignore_ascii_case(connector.trim())
+    }
+}
+
 /// One wallpaper configuration, already normalized to the values the engine
 /// accepts.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     pub enabled: bool,
     pub paths: Vec<PathBuf>,
+    /// The outputs that have a wallpaper of their own.  Empty is the default
+    /// and means every output shows the same picture.
+    pub wallpapers: Vec<MonitorWallpaper>,
     pub interval_seconds: u32,
     pub shuffle: bool,
     /// The animations a change may use.  One is the common case; a list picks
@@ -86,6 +117,7 @@ impl Default for Settings {
         Self {
             enabled: true,
             paths: Vec::new(),
+            wallpapers: Vec::new(),
             interval_seconds: 900,
             shuffle: true,
             animations: vec![Animation::default()],
@@ -110,6 +142,22 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// The wallpaper `#:wallpapers` gives this output, when it gives it one.
+    ///
+    /// A display that reports no connector (no layer shell, no compositor
+    /// output to name) matches no entry: there is nothing to name it by.
+    pub fn for_monitor(&self, connector: Option<&str>) -> Option<&MonitorWallpaper> {
+        let connector = connector?.trim();
+
+        if connector.is_empty() {
+            return None;
+        }
+
+        self.wallpapers
+            .iter()
+            .find(|wallpaper| wallpaper.is_for(connector))
+    }
+
     /// The animation a single transition uses when nothing asks for a
     /// particular one.
     pub fn animation(&self) -> Animation {
@@ -164,4 +212,39 @@ pub fn layer_shell_available() -> bool {
 /// Remove a GLib source by id.  A source that already fired is a no-op.
 pub(crate) fn remove_source(source: gtk::glib::SourceId) {
     source.remove();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(monitor: &str) -> MonitorWallpaper {
+        MonitorWallpaper {
+            monitor: monitor.to_owned(),
+            paths: Vec::new(),
+            current: None,
+        }
+    }
+
+    #[test]
+    fn an_output_is_matched_by_its_connector_whatever_its_case() {
+        let settings = Settings {
+            wallpapers: vec![entry("eDP-1")],
+            ..Settings::default()
+        };
+
+        assert!(settings.for_monitor(Some("eDP-1")).is_some());
+        assert!(settings.for_monitor(Some("edp-1")).is_some());
+        assert!(settings.for_monitor(Some("  EDP-1 ")).is_some());
+        assert!(settings.for_monitor(Some("HDMI-A-1")).is_none());
+        // A display that names no output has nothing an entry can match.
+        assert!(settings.for_monitor(None).is_none());
+        assert!(settings.for_monitor(Some("   ")).is_none());
+    }
+
+    #[test]
+    fn a_wallpaper_with_no_entries_is_one_picture_for_every_output() {
+        assert!(Settings::default().wallpapers.is_empty());
+        assert!(Settings::default().for_monitor(Some("eDP-1")).is_none());
+    }
 }
